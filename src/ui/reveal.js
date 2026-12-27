@@ -30,7 +30,10 @@ export class Reveal {
   #time = (ms) => wait(ms * this.#rate);
 
   #animate(element, frames, ms, easing = 'ease-out') {
-    return element.animate(frames, { duration: Math.max(1, ms * this.#rate), easing, fill: 'forwards' }).finished.catch(() => {});
+    const duration = Math.max(1, ms * this.#rate);
+    const { finished } = element.animate(frames, { duration, easing, fill: 'forwards' });
+    // Con la pantalla apagada el navegador congela las animaciones: el reloj manda.
+    return Promise.race([finished.catch(() => {}), wait(duration + 250)]);
   }
 
   /**

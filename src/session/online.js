@@ -98,7 +98,8 @@ export class OnlineSession extends EventTarget {
     if (!game) return;
     const full = { ...action, tick: action.tick ?? game.tick };
     if (this.isHost) return void this.#referee?.act(this.meId, full);
-    this.#pending = { action: full, at: Date.now() };
+    // Solo la decisión se reenvía hasta que llegue; una pausa no debe pisarla.
+    if (full.type === 'choose') this.#pending = { action: full, at: Date.now() };
     this.#channel.send({ type: 'act', from: this.meId, action: full });
   }
 
@@ -342,7 +343,7 @@ export class OnlineSession extends EventTarget {
       }
     }
     if (this.#pending && now - this.#pending.at > RESEND) {
-      const settled = this.#pending.action.type !== 'choose' || this.room?.game?.turn !== this.meId;
+      const settled = this.room?.game?.turn !== this.meId;
       if (settled) this.#pending = null;
       else {
         this.#pending.at = now;

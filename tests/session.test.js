@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Backlog } from '../src/core/backlog.js';
 import { cleanCode, makeCode, roomSecrets, seal, unseal } from '../src/net/channel.js';
 import { packet, splitPackets } from '../src/net/mqtt.js';
 import { Referee } from '../src/session/referee.js';
@@ -85,4 +86,16 @@ test('saltar acelera solo el turno de la IA', (t) => {
   referee.skip();
   assert.equal(referee.skipping, false);
   referee.stop();
+});
+
+test('un estado repetido en plena animación no se muestra dos veces', () => {
+  const backlog = new Backlog(4);
+  assert.equal(backlog.offer({ tick: 5 }), 'new');
+  assert.equal(backlog.next().tick, 5); // empieza a animarse
+  assert.equal(backlog.offer({ tick: 5 }), 'same'); // el anfitrión repite
+  assert.equal(backlog.size, 0);
+  assert.equal(backlog.offer({ tick: 6 }), 'new');
+  assert.equal(backlog.offer({ tick: 6 }), 'same');
+  assert.equal(backlog.offer({ tick: 1 }), 'restart');
+  assert.deepEqual([backlog.next().tick, backlog.next()], [1, undefined]);
 });

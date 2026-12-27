@@ -1,6 +1,7 @@
 /** La mesa: un buzo a la vez, los demás miran. Anima cada paso y recoge la decisión. */
 import { buzz, heartbeat, play, setDepth } from '../../audio/synth.js';
-import { BUBBLE, CARD_INFO, CURRENT, OCTOPUS, PEARL, PEARL_POINTS, SEABED, TIERS, isCreature, multiplier } from '../../core/cards.js';
+import { BUBBLE, CARD_INFO, CURRENT, CURRENT_CARDS, OCTOPUS, PEARL, PEARL_POINTS, SEABED, TIERS, isCreature, multiplier } from '../../core/cards.js';
+import { Backlog } from '../../core/backlog.js';
 import { findPlayer, haul } from '../../core/engine.js';
 import { applyEvent, clearTable, describe } from '../../core/replay.js';
 import { DURATION, SETTLE, rateOf } from '../../core/timing.js';
@@ -17,6 +18,7 @@ import { roundSummary, showResults } from './results.js';
 const QUESTIONS = ['¿Una más?', '¿Te la juegas?', '¿Bajas otra vez?', '¿Subes con lo tuyo?', '¿Hasta dónde llegas?'];
 /** Si se acumulan más pasos que estos, se salta al presente. */
 const MAX_BEHIND = 12;
+const REPLY_TIME = 5000;
 
 export function showTable(session) {
   new Table(session).open();
@@ -30,10 +32,13 @@ class Table {
   #session;
   /** Lo que se ve ahora: va unos instantes detrás del estado real mientras anima. */
   #shown;
-  #queue = [];
+  #backlog;
   #busy = false;
+  /** Cartas que la corriente todavía obliga a sacar. */
+  #forced = 0;
   #closed = false;
-  #sent = false;
+  /** Hasta cuándo esperar respuesta a la decisión enviada; luego se puede volver a intentar. */
+  #sentUntil = 0;
   #heartLevel = 0;
   #closeSummary = null;
   #closePause = null;
@@ -52,6 +57,7 @@ class Table {
     document.addEventListener('visibilitychange', this.#onHidden);
     app.show({ element: this.el, onback: () => this.#menu(), onclose: () => this.#close(), onresize: () => this.#aimScene() });
     this.#aimScene();
+    this.#backlog = new Backlog(this.#shown.tick === 1 ? 0 : this.#shown.tick);
     if (this.#shown.tick === 1) this.#rewind();
     else if (this.#active) app.scene.place(this.#active.avatar, this.#active.dives, this.#loot());
     this.#render();
@@ -80,7 +86,7 @@ class Table {
   get #myTurn() { return this.#shown.turn === this.#session.meId; }
 
   #rate(player) {
-    return rateOf(player, this.#session.view.skipping || this.#queue.length > 3);
+    return rateOf(player, this.#session.view.skipping || this.#backlog?.size > 3);
   }
 
   #loot() {
@@ -198,7 +204,7 @@ class Table {
     const { game } = this.#session.view;
     const player = this.#active;
     const mine = this.#myTurn && player.status === 'diving';
-    const canAct = mine && !this.#busy && !this.#sent && !this.#queue.length && game.phase === 'choose' && game.tick === this.#shown.tick;
+    const canAct = mine && !this.#busy && Date.now() > this.#sentUntil && !this.#backlog.size && game.phase === 'choose' && game.tick === this.#shown.tick;
     this.actions.hidden = !mine;
     this.audience.hidden = mine || !player;
     this.dock.classList.toggle('mine', mine);
@@ -213,7 +219,8 @@ class Table {
       this.up.querySelector('small').textContent = dry ? '–' : `+${haul(player)}`;
       this.down.querySelector('small').textContent = dry ? '¡Al agua!' : 'Una más';
     }
-    this.question.textContent = !mine ? this.#watchText(player) : this.#busy ? '' : this.#ask(player);
+    this.question.textContent = this.#forced > 0 ? `Corriente: ${this.#forced === 1 ? 'queda 1 carta' : `quedan ${this.#forced} cartas`}`
+      : !mine ? this.#watchText(player) : this.#busy ? '' : this.#ask(player);
     if (canAct) pulse(this.question, 'pop');
 
     this.#beat(canAct ? Number(this.dock.dataset.heat) : 0);
@@ -268,7 +275,8 @@ class Table {
   }
 
   #decide(choice) {
-    this.#sent = true;
+    this.#sentUntil = Date.now() + REPLY_TIME;
+    setTimeout(() => { if (!this.#closed && !this.#busy) this.#renderActions(); }, REPLY_TIME + 50);
     buzz(14);
     this.#beat(0);
     this.#session.act({ type: 'choose', choice });
@@ -282,16 +290,14 @@ class Table {
     if (!game || !findPlayer(game, this.#session.meId)) return showLobby(this.#session);
     this.#syncPause(pausedBy);
 
-    const last = this.#queue.at(-1)?.tick ?? this.#shown.tick;
-    if (game.tick < last) { // revancha
-      this.#queue = [];
+    const news = this.#backlog.offer(game);
+    if (news === 'restart') { // revancha
       this.#shown = structuredClone(game);
       this.#rewind();
       this.#closeSummary?.();
     }
-    if (game.tick > last || (game.tick === 1 && last === 0)) {
-      this.#queue.push(structuredClone(game));
-      if (!this.#busy) this.#playQueue();
+    if (news !== 'same') {
+      if (!this.#busy) this.#playBacklog();
       return;
     }
     if (this.#busy) return;
@@ -300,15 +306,14 @@ class Table {
     this.#closeSummary?.update?.();
   };
 
-  async #playQueue() {
+  async #playBacklog() {
     this.#busy = true;
     this.#closeSummary?.();
-    while (this.#queue.length) {
-      const next = this.#queue.shift();
-      this.#sent = false;
+    for (let next = this.#backlog.next(); next; next = this.#backlog.next()) {
+      this.#sentUntil = 0;
       const behind = next.tick - this.#shown.tick;
-      if (behind > 1 || this.#queue.length > MAX_BEHIND) this.#jumpTo(next);
-      else await this.#animate(next);
+      if (behind !== 1 || this.#backlog.size > MAX_BEHIND) this.#jumpTo(next);
+      else await this.#animateSafely(next);
       if (this.#closed) return;
       this.#shown = next;
     }
@@ -329,6 +334,19 @@ class Table {
     if (this.#active) app.scene.place(this.#active.avatar, this.#active.dives, this.#loot());
   }
 
+  /** Una animación que falla nunca debe detener la partida. */
+  async #animateSafely(next) {
+    try {
+      await this.#animate(next);
+    } catch (error) {
+      console.error(error);
+      this.el.classList.remove('tense');
+      this.#jumpTo(next);
+    } finally {
+      this.#forced = 0;
+    }
+  }
+
   async #animate(next) {
     if (next.round !== this.#shown.round) clearTable(this.#shown, next.round);
     this.#beat(0);
@@ -343,6 +361,8 @@ class Table {
     const player = findPlayer(this.#shown, event.id);
     const rate = this.#rate(player);
     applyEvent(this.#shown, event);
+    if (event.type === 'draw') this.#forced = Math.max(0, this.#forced - 1);
+    if (event.type === 'current') this.#forced += CURRENT_CARDS;
     if (event.type === 'draw') return this.#playDraw(event, following, player, rate);
 
     const mine = event.id === this.#session.meId;
