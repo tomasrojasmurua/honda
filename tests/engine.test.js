@@ -23,10 +23,11 @@ const up = (state, id = state.turn) => assert.ok(choose(state, id, 'up', rng));
 const types = (state) => state.events.map((event) => event.type);
 const get = findPlayer;
 
-test('hay tantas copias como el número, del 1 al 12', () => {
+test('hay tantas copias como el número, y un solo 0', () => {
   const deck = fullDeck();
   for (let value = 1; value <= 12; value++) assert.equal(deck.filter((card) => card === value).length, value);
-  assert.equal(deck.length, 78 + 17);
+  assert.equal(deck.filter((card) => card === 0).length, 1);
+  assert.equal(deck.length, 79 + 15);
   assert.deepEqual([3, 4, 5, 6, 7, 8].map(multiplier), [1, 2, 2, 3, 3, 4]);
 });
 
@@ -49,6 +50,14 @@ test('cada ronda empieza otro jugador', () => {
   startRound(state);
   assert.deepEqual(turnOrder(state).map((player) => player.id), ['b', 'c', 'a']);
   assert.equal(state.turn, 'b');
+});
+
+test('la bota no suma, pero cuenta como distinta', () => {
+  const state = table([0], { creatures: [5, 6, 7], dives: 3 });
+  down(state);
+  assert.deepEqual(types(state), ['draw', 'tier']);
+  up(state);
+  assert.equal(get(state, 'a').banked, 36);
 });
 
 test('repetir pierde todo; la burbuja salva una vez', () => {
@@ -131,7 +140,7 @@ test('el azar es parejo: cada carta sale según sus copias, para cualquier asien
   }
   for (const id of ['a', 'b']) {
     for (let value = 1; value <= 12; value++) {
-      assert.ok(Math.abs(seen[id][value] / games - value / 95) < 0.01, `${id} · ${value}`);
+      assert.ok(Math.abs(seen[id][value] / games - value / 94) < 0.01, `${id} · ${value}`);
     }
   }
 });

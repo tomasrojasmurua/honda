@@ -50,6 +50,16 @@ def specks(a, seed, count, color, opacity=0.6):
         a.flat(a.box(x, y, 1, 1), color, opacity=opacity)
 
 
+def junk(a):
+    water(a, '#9ad8c8', '#2c7c8c'); rays(a, .18, '#ffffe0')
+    ridge(a, 40, '#4aa4a6', 41, 3)
+    iron = ramp('#2c3654 #4c5a7c #7486a8 #a8b8d0')
+    a.solid(a.capsule(47, 28, 47, 56, 1.5), iron, 1.6); a.solid(a.capsule(42, 34, 52, 34, 1.2), iron, 1.4)
+    ring = a.ellipse(47, 25, 3.2, 3.2); a.solid(np.maximum(ring, -(ring + 1.6)), iron, 1.2)
+    kelp(a, 4, 62, 34, GREEN, 5)
+    floor(a, 54, SAND, 12); pebbles(a, 21, 8, 56, SAND)
+
+
 def tidepool(a):
     water(a, '#a6f2d6', '#2fa5a6'); rays(a, .22, '#ffffe0')
     ridge(a, 36, '#58c4ba', 3, 4); ridge(a, 44, '#3aa5a4', 5, 3)
@@ -188,7 +198,7 @@ def den(a):
     floor(a, 57, SAND, 4); pebbles(a, 5, 8, 58, SAND)
 
 
-ALL = {'1': tidepool, '2': beach, '3': garden, '4': meadow, '5': lagoon, '6': drift, '7': sunwell, '8': cave, '9': wreck,
+ALL = {'0': junk, '1': tidepool, '2': beach, '3': garden, '4': meadow, '5': lagoon, '6': drift, '7': sunwell, '8': cave, '9': wreck,
        '10': vents, '11': ruins, '12': trench, 'P': treasure, 'B': fizz, 'K': whirl, 'O': den}
 ORIGIN = 5, 5
 

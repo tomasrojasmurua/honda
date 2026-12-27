@@ -21,7 +21,8 @@ Juego de cartas pixel art para celular, de 2 a 6 jugadores. Baja, captura criatu
 | Corriente | Te arrastra: dos cartas seguidas |
 | Pulpo | Roba 10 puntos al líder; quedan en juego hasta que subas |
 
-Hay tantas copias como el número: doce 12, once 11… un solo 1. Además, 5 perlas y 4 de cada otra especial (95 cartas).
+Hay tantas copias como el número: doce 12, once 11… un solo 1, y un único 0 (la Bota, que no suma pero cuenta como distinta).
+Además, 6 perlas, 3 burbujas, 3 corrientes y 3 pulpos: 94 cartas.
 Es un solo mazo para toda la partida: solo se baraja de nuevo cuando se acaba.
 
 ## Publicar en GitHub Pages

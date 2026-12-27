@@ -1,5 +1,5 @@
 /** Permite instalar el juego y jugar contra la IA sin conexión. Red primero; si falla, lo guardado. */
-const CACHE = 'hondo-4';
+const CACHE = 'hondo-5';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'assets/avatars.png', 'assets/back.png', 'assets/boat.png', 'assets/cards.png', 'assets/chest.png', 'assets/deck.png', 'assets/divers.png',

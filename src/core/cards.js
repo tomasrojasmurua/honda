@@ -1,7 +1,7 @@
 /**
  * Cartas y constantes de reglas. Único lugar que hay que tocar para rebalancear.
  *
- * Una carta es un número 1–12 (criatura, su valor) o una letra (especial).
+ * Una carta es un número 0–12 (criatura, su valor) o una letra (especial).
  * @typedef {number | 'P' | 'B' | 'K' | 'O'} Card
  */
 
@@ -11,10 +11,10 @@ export const BUBBLE = 'B';
 export const CURRENT = 'K';
 export const OCTOPUS = 'O';
 
-/** Hay tantas copias como el número: doce 12, once 11… un solo 1. Lo valioso es lo que más se repite. */
-export const creatureCopies = (value) => value;
+/** Hay tantas copias como el número: doce 12, once 11… un solo 1, y un único 0. Lo valioso es lo que más se repite. */
+export const creatureCopies = (value) => Math.max(1, value);
 
-export const SPECIAL_COPIES = Object.freeze({ [PEARL]: 5, [BUBBLE]: 4, [CURRENT]: 4, [OCTOPUS]: 4 });
+export const SPECIAL_COPIES = Object.freeze({ [PEARL]: 6, [BUBBLE]: 3, [CURRENT]: 3, [OCTOPUS]: 3 });
 
 export const PEARL_POINTS = 5;
 /** Premio a la mejor inmersión de la ronda. */
@@ -37,6 +37,7 @@ export const TIERS = Object.freeze([
 
 /** @type {Readonly<Record<string, {name: string, text: string}>>} */
 export const CARD_INFO = Object.freeze({
+  0: { name: 'Bota', text: '0 puntos, pero cuenta como distinta' },
   1: { name: 'Estrella', text: '1 punto' },
   2: { name: 'Cangrejo', text: '2 puntos' },
   3: { name: 'Pez globo', text: '3 puntos' },
@@ -61,7 +62,7 @@ export const isCreature = (card) => typeof card === 'number';
 /** Mazo completo, sin barajar. @returns {Card[]} */
 export function fullDeck() {
   const deck = [];
-  for (let value = 1; value <= HIGHEST; value++) {
+  for (let value = 0; value <= HIGHEST; value++) {
     for (let i = 0; i < creatureCopies(value); i++) deck.push(value);
   }
   for (const [card, copies] of Object.entries(SPECIAL_COPIES)) {

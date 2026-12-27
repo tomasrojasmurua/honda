@@ -22,7 +22,7 @@ LOOT_W, LOOT_H = 33, 31
 GLYPHS = font.glyphs()
 
 # Ventana de cada carta: el agua se oscurece con el valor.
-WATERS = {'1': '#7fe3c8 #2fa9a8', '2': '#8fe0d0 #2b9cab', '3': '#74d3d6 #238bb0', '4': '#68c2de #1f78ad',
+WATERS = {'0': '#9ad8c8 #2c7c8c', '1': '#7fe3c8 #2fa9a8', '2': '#8fe0d0 #2b9cab', '3': '#74d3d6 #238bb0', '4': '#68c2de #1f78ad',
           '5': '#5aaedc #1f66a4', '6': '#5a93d4 #2a4d98', '7': '#4f78c0 #26397f', '8': '#4a5cae #222a68',
           '9': '#40478f #1c1f54', '10': '#352a6c #0f0a2c',
           '11': '#5a3a90 #1a0c3a', '12': '#2a4a86 #0a1030', 'P': '#ffd3c0 #d8688c', 'B': '#c8fff0 #45bcd0',
@@ -197,7 +197,7 @@ def save(image, name):
 def main():
     OUT.mkdir(exist_ok=True)
     icons = font.build(OUT / 'hondo.woff')
-    names = {'1': 'Estrella', '2': 'Cangrejo', '3': 'Pez globo', '4': 'Caballito', '5': 'Tortuga', '6': 'Medusa', '7': 'Manta',
+    names = {'0': 'Bota', '1': 'Estrella', '2': 'Cangrejo', '3': 'Pez globo', '4': 'Caballito', '5': 'Tortuga', '6': 'Medusa', '7': 'Manta',
              '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', '11': 'Calamar', '12': 'Cachalote', 'P': 'Perla', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
     save(sheet([card(k, n, f / FRAMES) for k, n in names.items() for f in range(FRAMES)], FRAMES), 'cards.png')
     save(sheet([mini(k) for k in names], len(names)), 'minis.png')

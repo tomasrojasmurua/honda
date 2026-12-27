@@ -13,7 +13,7 @@ const RULES = [
     text: 'Si sale una que ya tienes, lo pierdes todo.' },
   { title: 'Lo caro se repite', art: () => [[1, 1], [6, 6], [12, 12]].map(([card, copies]) =>
     h('div.copies', {}, miniCard(card), h('b', {}, `×${copies}`))),
-    text: 'Hay un solo 1, seis 6 y doce 12.' },
+    text: 'Hay un solo 1, seis 6 y doce 12. El 0 es único.' },
   { title: 'Sube a tiempo', art: () => [4, 6, 8].map((from, i) => h('div.tier', {}, h('b', {}, `×${i + 2}`), `${from} distintas`)),
     text: 'Subir asegura tus puntos. Más especies, más multiplican.' },
   { title: 'Especiales', art: () => h('ul.specials', {}, ...['P', 'B', 'K', 'O'].map((card) =>

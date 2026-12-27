@@ -91,7 +91,7 @@ class Table {
   }
 
   #loot() {
-    return this.#active?.creatures.map((value) => value - 1) ?? [];
+    return [...(this.#active?.creatures ?? [])];
   }
 
   #aimScene() {

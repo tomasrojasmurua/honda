@@ -100,7 +100,7 @@ input.code { min-height: calc(32 * var(--p)); }
 .card { background-image: url(assets/cards.png); background-size: calc(256 * var(--p)) auto; background-position: 0 calc(-88 * var(--i) * var(--p)); animation: swim .8s steps(4) infinite; }
 @keyframes swim { to { background-position-x: calc(-256 * var(--p)); } }
 .back { background-image: url(assets/back.png); background-size: 100%; }
-.mini { width: calc(28 * var(--p)); height: calc(38 * var(--p)); background-image: url(assets/minis.png); background-size: calc(448 * var(--p)) auto; background-position: calc(-28 * var(--i) * var(--p)) 0; }
+.mini { width: calc(28 * var(--p)); height: calc(38 * var(--p)); background-image: url(assets/minis.png); background-size: calc(476 * var(--p)) auto; background-position: calc(-28 * var(--i) * var(--p)) 0; }
 .chest { width: calc(40 * var(--p)); height: calc(34 * var(--p)); background-image: url(assets/chest.png); background-size: calc(80 * var(--p)) auto; }
 .chest.open { background-position-x: calc(-40 * var(--p)); }
 .chest.big { z-index: 1; animation: bounce .5s steps(8); }

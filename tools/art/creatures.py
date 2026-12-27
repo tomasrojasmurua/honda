@@ -19,6 +19,37 @@ PINK = ramp('#54195c #8c2a80 #c94a9c #ee7bb4 #ffb0cc #ffe2ea')
 MAROON = ramp('#170d26 #2c1539 #4a2049 #6f3055 #994a5e #c97a70')
 
 
+def boot(a, t):
+    """Una bota perdida, con un inquilino que se asoma."""
+    s = sin(t)
+    leather = ramp('#2c1a24 #54302c #84502f #b0763e #d8a45c #f4d290')
+    a.solid(a.capsule(9, 37.5, 41, 37.5, 2.6), MAROON, 2.4)
+    a.solid(a.box(33, 33, 9, 7, 1), MAROON, 3)
+    leg = a.poly([(25, 9), (41, 8), (40.5, 34), (24, 34)], 1)
+    foot = a.poly([(6, 31), (10, 25.4), (18, 23.4), (26, 18), (40, 24), (40.5, 35), (7, 35.4)], 1)
+    a.solid(np.minimum(leg, foot), leather, 9)
+    a.solid(a.capsule(8.6, 32, 13, 28, 3.4, 4.6), leather, 4, bias=0.05)
+    a.solid(a.ellipse(33, 9, 8.6, 3), leather[:3], 2)
+    a.flat(a.ellipse(33, 9, 6.8, 1.9), '#1a0d18')
+    for k in range(4):  # cordones
+        y = 15 + k * 4
+        a.flat(a.capsule(23.4 - k * .9, y, 30 - k * .6, y + 1.8, 0.7), '#fff0c8')
+        a.flat(a.ellipse(30.6 - k * .6, y + 2, 1, 1), '#ffd95a')
+    a.flat(a.curve([(24, 14), (18, 13 + s), (17, 18 + s), (13, 19 + s * 1.6)], 0.7), '#fff0c8')
+    patch = a.box(33, 24, 6, 6, .6)
+    a.solid(patch, TEAL, 3)
+    for x, y in ((32.4, 23.4), (39, 23.4), (32.4, 30), (39, 30)):
+        a.flat(a.box(x, y, 1.2, 1.2), '#fff0c8')
+    for x, y, q in ((12, 34, 1.6), (15.4, 35, 1.1), (21, 34.6, 1.3)):  # percebes
+        a.solid(a.ellipse(x, y, q, q), CREAM, 1.4)
+    for x, tall, lean in ((28, 11, -3), (37.6, 9, 3)):
+        a.solid(a.curve([(x, 40), (x + lean * .3, 36), (x + lean + s, 40 - tall)], 1.1, .6), GREEN, 1.2)
+    peek = 4.4 + s * 1.2
+    a.solid(a.ellipse(33, 10.4 - peek, 4.8, 4.4), GREEN, 4, clip=a.Y - 9.4)
+    for side in (-1, 1):
+        a.eye(33 + side * 2.6, 8.4 - peek, 1.8, (-0.3, 0.2))
+
+
 def star(a, t):
     cx, cy, sway = 24, 23, sin(t) * 0.07
     body = None
@@ -343,5 +374,5 @@ def octopus(a, t):
     a.flat(a.curve([(21.6, 24), (24, 25.4), (26.6, 23.6)], 0.7), '#5e1534')
 
 
-ALL = {'1': star, '2': crab, '3': puffer, '4': seahorse, '5': turtle, '6': jelly, '7': manta, '8': moray,
+ALL = {'0': boot, '1': star, '2': crab, '3': puffer, '4': seahorse, '5': turtle, '6': jelly, '7': manta, '8': moray,
        '9': shark, '10': angler, '11': squid, '12': whale, 'P': pearl, 'B': bubble, 'K': current, 'O': octopus}
