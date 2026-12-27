@@ -3,9 +3,10 @@
  * y publica el estado completo de la sala con cada cambio. Si el anfitrión desaparece,
  * otro jugador toma su lugar con un `term` mayor y la partida sigue.
  *
- * Mensajes: state (anfitrión → todos) · hello, ping, act, bye (→ anfitrión) · emote · full
+ * Mensajes: state, beat (anfitrión → todos) · hello, ping, act, sync, bye (→ anfitrión) · emote · full
+ * `beat` es un latido liviano con el número del último estado: a quien le falte, lo pide con `sync`.
  */
-import { AVATARS, LIMIT_OPTIONS, NAME_MAX, ROUND_OPTIONS } from '../config.js';
+import { AVATARS, LIMIT_OPTIONS, NAME_MAX, ROUND_OPTIONS, VERSION } from '../config.js';
 import { MAX_PLAYERS, MIN_PLAYERS, findPlayer, publicState, restoreGame } from '../core/engine.js';
 import { randomSeed, seededRng } from '../core/rng.js';
 import { Channel, makeCode } from '../net/channel.js';
@@ -15,6 +16,8 @@ import { Referee } from './referee.js';
 const PULSE = 1000;
 const HEARTBEAT = 3000;
 const RESEND = 1500;
+const SYNC_GAP = 800;
+const EMOTE_GAP = 500;
 const AWAY = { game: 12_000, lobby: 45_000 };
 const TAKEOVER = { game: 12_000, lobby: 60_000 };
 const TAKEOVER_STAGGER = 4000;
@@ -40,10 +43,14 @@ export class OnlineSession extends EventTarget {
   #seen = new Map();
   #pending = null;
   #left = false;
+  #lastSync = 0;
+  #lastEmote = 0;
+  /** Lo último que se avisó a la interfaz, para no redibujar sin motivo. */
+  #signature = '';
 
   static create(meId, profile) {
     const room = {
-      term: 1, seq: 0, host: meId, stage: 'lobby', settings: { rounds: 5, limit: 20 },
+      version: VERSION, term: 1, seq: 0, host: meId, stage: 'lobby', settings: { rounds: 5, limit: 20 },
       members: [{ id: meId, ...cleanProfile(profile), bot: null, online: true }],
       game: null, ready: [], pausedBy: null, stamp: Date.now(),
     };
@@ -66,6 +73,7 @@ export class OnlineSession extends EventTarget {
     this.#channel = await Channel.open(this.code);
     this.#channel.addEventListener('message', ({ detail }) => this.#receive(detail.message, detail.retained));
     this.#channel.addEventListener('status', () => {
+      if (this.#left) return; // un relevo que conecta tarde no debe volver a anotarme
       if (this.connected) {
         this.#lastHost = Date.now();
         if (this.isHost) this.#publish(); else this.#hello();
@@ -104,6 +112,8 @@ export class OnlineSession extends EventTarget {
   }
 
   emote(index) {
+    if (Date.now() - this.#lastEmote < EMOTE_GAP) return;
+    this.#lastEmote = Date.now();
     this.#channel.send({ type: 'emote', from: this.meId, index });
     this.#showEmote(this.meId, index);
   }
@@ -189,6 +199,26 @@ export class OnlineSession extends EventTarget {
     this.#changed();
   }
 
+  /** Sigo aquí, y este es el último estado que publiqué. */
+  #beat() {
+    const { term, seq, host } = this.room;
+    this.#lastBeat = Date.now();
+    this.#channel.send({ type: 'beat', term, seq, host });
+  }
+
+  #hearBeat({ term, seq, host }) {
+    const { room } = this;
+    if (!room) return;
+    if (term < room.term) return void (this.isHost && this.#publish());
+    if (this.isHost && term === room.term && host >= this.meId) return;
+    const known = term === room.term && host === room.host;
+    if (known) this.#lastHost = Date.now();
+    if (known && seq <= room.seq) return;
+    if (Date.now() - this.#lastSync < SYNC_GAP) return;
+    this.#lastSync = Date.now();
+    this.#channel.send({ type: 'sync', from: this.meId });
+  }
+
   #syncAway() {
     const { game } = this.#referee;
     const present = new Set(this.room.members.filter((member) => member.online).map((member) => member.id));
@@ -201,7 +231,13 @@ export class OnlineSession extends EventTarget {
     this.#seen.set(from, Date.now());
     const member = this.room.members.find((other) => other.id === from);
     switch (message.type) {
-      case 'hello': return this.#welcome(from, member, cleanProfile(message.profile));
+      case 'hello':
+        if (message.version !== VERSION) return void this.#channel.send({ type: 'full', to: from, reason: 'version' });
+        return this.#welcome(from, member, cleanProfile(message.profile));
+      case 'sync':
+        if (Date.now() - this.#lastSync < SYNC_GAP) return;
+        this.#lastSync = Date.now();
+        return this.#publish();
       case 'ping':
         if (member && !member.online) this.#setOnline(member, true);
         return;
@@ -243,11 +279,12 @@ export class OnlineSession extends EventTarget {
   // --- Invitado ---
   #hello() {
     this.#lastHello = Date.now();
-    this.#channel.send({ type: 'hello', from: this.meId, profile: this.profile });
+    this.#channel.send({ type: 'hello', from: this.meId, version: VERSION, profile: this.profile });
   }
 
   #adopt(room, retained) {
     if (retained && Date.now() - room.stamp > STALE_ROOM) return;
+    if (room.version !== VERSION) return void this.#reject('version');
     const current = this.room;
     if (current) {
       const older = room.term < current.term || (room.term === current.term && room.host > current.host);
@@ -297,14 +334,19 @@ export class OnlineSession extends EventTarget {
   #receive(message, retained) {
     if (this.#left) return;
     if (message.type === 'state') return this.#adopt(message.room, retained);
+    if (message.type === 'beat') return this.#hearBeat(message);
     if (message.type === 'emote') return this.#showEmote(message.from, message.index);
     if (message.type === 'full' && message.to === this.meId) {
-      return void this.dispatchEvent(new CustomEvent('rejected', { detail: message.reason }));
+      return this.#reject(message.reason);
     }
     if (this.isHost) return this.#hostReceive(message);
     if (message.type === 'bye' && message.from === this.room?.host) {
       this.#lastHost = Date.now() - TAKEOVER[this.room.stage]; // se despidió: el relevo es casi inmediato
     }
+  }
+
+  #reject(reason) {
+    this.dispatchEvent(new CustomEvent('rejected', { detail: reason }));
   }
 
   #showEmote(from, index) {
@@ -325,7 +367,7 @@ export class OnlineSession extends EventTarget {
   }
 
   #hostTick(now) {
-    if (now - this.#lastBeat >= HEARTBEAT) this.#publish();
+    if (now - this.#lastBeat >= HEARTBEAT) this.#beat();
     const patience = AWAY[this.room.stage];
     for (const member of this.room.members) {
       const silent = now - (this.#seen.get(member.id) ?? now) > patience;
@@ -369,6 +411,11 @@ export class OnlineSession extends EventTarget {
   };
 
   #changed() {
-    if (!this.#left) this.dispatchEvent(new Event('change'));
+    if (this.#left) return;
+    const { host, stage, settings, members, game, ready, pausedBy } = this.room ?? {};
+    const signature = JSON.stringify([this.connected, host, stage, settings, members, game, ready, pausedBy]);
+    if (signature === this.#signature) return;
+    this.#signature = signature;
+    this.dispatchEvent(new Event('change'));
   }
 }

@@ -1,9 +1,9 @@
 # HONDO
 
-Juego de cartas pixel art para celular, de 2 a 6 jugadores. Baja, captura criaturas y sube a tiempo.
+Juego de cartas pixel art para celular, de 2 a 10 jugadores. Baja, captura criaturas y sube a tiempo.
 
 - **Con amigos:** crea una sala y comparte el código por WhatsApp.
-- **Contra la IA:** 1 a 5 rivales, tres niveles. Funciona sin conexión.
+- **Contra la IA:** 1 a 9 rivales, tres niveles. Funciona sin conexión.
 
 ## Reglas
 
@@ -63,3 +63,5 @@ GitHub Pages solo sirve archivos, así que los teléfonos se hablan a través de
 - Los mensajes van cifrados con el código de la sala. Es suficiente para jugar entre amigos, pero el código es corto:
   no es un canal para datos sensibles.
 - Los relevos públicos son gratuitos y sin garantía. Para mucho tráfico, usa uno propio cambiando `src/config.js`.
+
+Al publicar un cambio, sube `VERSION` en `src/config.js` y `CACHE` en `sw.js`: así una sala nunca mezcla versiones.

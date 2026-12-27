@@ -106,8 +106,27 @@ export class Effects {
         px = nx; py = ny;
       }
     }
-    this.#glass = { lines, life: 2.4 };
+    this.#glass = { image: this.#etch(lines), life: 2.4 };
     this.#run();
+  }
+
+  /** Dibuja las grietas una sola vez, píxel a píxel. */
+  #etch(lines) {
+    const image = document.createElement('canvas');
+    image.width = this.#w;
+    image.height = this.#h;
+    const ctx = image.getContext('2d');
+    for (const [ax, ay, bx, by] of lines) {
+      const steps = Math.max(1, Math.abs(bx - ax), Math.abs(by - ay));
+      for (let i = 0; i <= steps; i++) {
+        const x = Math.round(ax + (bx - ax) * i / steps), y = Math.round(ay + (by - ay) * i / steps);
+        ctx.fillStyle = 'rgba(120, 190, 220, .5)';
+        ctx.fillRect(x + 1, y + 1, 1, 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    return image;
   }
 
   /** Lluvia de monedas sobre toda la pantalla. */
@@ -191,16 +210,7 @@ export class Effects {
     glass.life -= dt;
     const ctx = this.#ctx;
     ctx.globalAlpha = clamp(glass.life);
-    for (const [ax, ay, bx, by] of glass.lines) {
-      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-      for (let i = 0; i <= steps; i++) {
-        const x = Math.round(ax + (bx - ax) * i / steps), y = Math.round(ay + (by - ay) * i / steps);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x, y, 1, 1);
-        ctx.fillStyle = 'rgba(120, 190, 220, .5)';
-        ctx.fillRect(x + 1, y + 1, 1, 1);
-      }
-    }
+    ctx.drawImage(glass.image, 0, 0);
     ctx.globalAlpha = 1;
     if (glass.life <= 0) this.#glass = null;
   }

@@ -44,12 +44,16 @@ export function eventTime(event) {
   return DURATION[event.type];
 }
 
-export const rateOf = (player, skipping = false) => (skipping ? SKIP_RATE : player?.bot ? BOT_RATE : 1);
+/** Con más gente en la mesa todo va más rápido, para que la espera no se haga larga. */
+const pace = (players) => (players <= 4 ? 1 : players <= 6 ? 0.88 : players <= 8 ? 0.76 : 0.68);
+
+export const rateOf = (player, players, skipping = false) =>
+  (skipping ? SKIP_RATE : pace(players) * (player?.bot ? BOT_RATE : 1));
 
 /** Lo que tarda una pantalla en mostrar estos eventos (ms). */
 export function animationTime(state, skipping = false) {
   return state.events.reduce((sum, event) => {
     const player = state.players.find((other) => other.id === event.id);
-    return sum + eventTime(event) * rateOf(player, skipping);
+    return sum + eventTime(event) * rateOf(player, state.players.length, skipping);
   }, SETTLE);
 }

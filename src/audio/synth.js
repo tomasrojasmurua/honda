@@ -28,7 +28,7 @@ export function unlock() {
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  if (context.state === 'suspended') context.resume();
+  if (context.state !== 'running') context.resume(); // iOS usa también «interrupted»
   updateMusic();
 }
 

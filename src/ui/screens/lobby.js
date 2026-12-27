@@ -9,6 +9,11 @@ import { avatar, button, fill, h, icon, iconButton, segmented } from '../dom.js'
 import { showHome } from './home.js';
 import { showTable } from './table.js';
 
+export const REJECTED = {
+  kick: 'El anfitrión te sacó',
+  full: 'La sala está llena',
+  version: 'Versiones distintas: recarguen todos la página',
+};
 const SEARCH_TIME = 10_000;
 const profileOf = () => ({ name: store.name, avatar: store.avatar });
 
@@ -47,8 +52,9 @@ export function leaveRoom(session) {
 export function showLobby(session) {
   const element = h('div.screen.lobby');
   let searching = true;
-  const giveUp = setTimeout(() => { searching = false; paint(); }, SEARCH_TIME);
+  const giveUp = setTimeout(() => { searching = false; if (!isListed()) paint(); }, SEARCH_TIME);
 
+  const isListed = () => !!session.me;
   const exit = () => confirm('¿Salir de la sala?', '', 'Salir', () => leaveRoom(session));
   const onchange = () => {
     const { room } = session;
@@ -58,7 +64,7 @@ export function showLobby(session) {
   };
   const onrejected = ({ detail }) => {
     leaveRoom(session);
-    app.toast(detail === 'kick' ? 'El anfitrión te sacó' : 'La sala está llena');
+    app.toast(REJECTED[detail] ?? REJECTED.full);
   };
   session.addEventListener('change', onchange);
   session.addEventListener('rejected', onrejected);
@@ -66,7 +72,7 @@ export function showLobby(session) {
   function paint() {
     fill(element,
       h('header.top', {}, iconButton('back', 'Salir', exit), h('h2', {}, 'Sala'), iconButton('help', 'Reglas', () => rules())),
-      session.room?.members.some((member) => member.id === session.meId) ? roomView() : searchView(),
+      isListed() ? roomView() : searchView(),
     );
   }
 
@@ -107,10 +113,12 @@ export function showLobby(session) {
 
   app.scene.rest();
   paint();
+  app.keepAwake(true);
   app.show({
     element,
     onback: exit,
     onclose: () => {
+      app.keepAwake(false);
       clearTimeout(giveUp);
       session.removeEventListener('change', onchange);
       session.removeEventListener('rejected', onrejected);

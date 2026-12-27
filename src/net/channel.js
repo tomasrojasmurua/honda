@@ -32,9 +32,10 @@ export async function roomSecrets(code) {
   return { key, topic: `hondo/1/${topic}` };
 }
 
-export async function seal(key, message) {
+/** @param {string} body JSON ya serializado. */
+export async function seal(key, body) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(message)));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(body));
   return `${toBase64(iv)}.${toBase64(new Uint8Array(data))}`;
 }
 
@@ -68,8 +69,9 @@ export class Channel extends EventTarget {
   send(message, { retain = false } = {}) {
     const envelope = { ...message, mid: crypto.getRandomValues(new Uint32Array(2)).join('-') };
     this.#remember(envelope.mid);
+    const body = JSON.stringify(envelope); // ahora: el objeto puede cambiar antes de cifrarse
     this.#outbox = this.#outbox.then(async () => {
-      const payload = await seal(this.#key, envelope);
+      const payload = await seal(this.#key, body);
       for (const client of this.#clients) client.publish(payload, retain);
     });
     return this.#outbox;

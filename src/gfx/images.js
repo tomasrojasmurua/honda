@@ -1,7 +1,7 @@
 /** Carga de imágenes de `assets/`. */
 const load = (name) => new Promise((resolve, reject) => {
   const image = new Image();
-  image.onload = () => resolve([name, image]);
+  image.onload = () => image.decode().catch(() => {}).then(() => resolve([name, image]));
   image.onerror = () => reject(new Error(`No cargó ${name}`));
   image.src = new URL(`../../assets/${name}.png`, import.meta.url).href;
 });

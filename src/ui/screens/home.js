@@ -1,5 +1,5 @@
 /** Portada, preparación contra la IA y entrada a una sala. */
-import { ROUND_OPTIONS } from '../../config.js';
+import { RIVAL_OPTIONS, ROUND_OPTIONS } from '../../config.js';
 import { LEVELS } from '../../core/bot.js';
 import { CODE_LENGTH, cleanCode } from '../../net/channel.js';
 import { LocalSession } from '../../session/local.js';
@@ -34,8 +34,9 @@ export function showHome() {
 }
 
 function setupSolo() {
+  if (!RIVAL_OPTIONS.includes(store.rivals)) save({ rivals: 3 });
   const close = app.modal('Contra la IA', h('div.stack', {},
-    segmented('Rivales', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), store.rivals, (rivals) => save({ rivals })),
+    segmented('Rivales', RIVAL_OPTIONS.map((n) => [n, String(n)]), store.rivals, (rivals) => save({ rivals })),
     segmented('Nivel', Object.entries(LEVELS).map(([key, { name }]) => [key, name]), store.level, (level) => save({ level })),
     segmented('Rondas', ROUND_OPTIONS.map((n) => [n, String(n)]), store.rounds, (rounds) => save({ rounds })),
     button('¡Al agua!', () => { close(); firstTime(startSolo); }, { kind: 'main', icon: 'down' })));

@@ -13,8 +13,12 @@ export function relays(location = globalThis.location) {
   return wantsLocal ? ['ws://localhost:9001/mqtt', 'ws://localhost:9002/mqtt'] : PUBLIC_RELAYS;
 }
 
+/** Cambiar con cada publicación: evita mezclar versiones distintas en una sala. */
+export const VERSION = 8;
+
 export const NAME_MAX = 8;
-export const AVATARS = 6;
+export const AVATARS = 10;
+export const RIVAL_OPTIONS = Object.freeze([1, 2, 3, 5, 7, 9]);
 export const ROUND_OPTIONS = Object.freeze([3, 5, 7]);
 /** Segundos para decidir en partidas online. */
 export const LIMIT_OPTIONS = Object.freeze([10, 20, 40]);

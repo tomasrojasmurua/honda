@@ -206,12 +206,12 @@ test('el azar es parejo: cada carta sale según sus copias, para cualquier asien
 /** Juega una partida completa de IA. `each` recibe el estado tras cada decisión. */
 function simulate(seed, each = () => {}) {
   const random = seededRng(seed);
-  const seats = Array.from({ length: 2 + (seed % 5) }, (_, i) => (
+  const seats = Array.from({ length: 2 + (seed % 9) }, (_, i) => (
     { id: `${i}`, name: `${i}`, avatar: i, bot: ['facil', 'normal', 'dificil'][i % 3] }));
   let state = createGame({ seats, rounds: 3 }, random);
   each(state);
   for (let guard = 0; state.phase !== 'gameEnd'; guard++) {
-    assert.ok(guard < 600, 'partida infinita');
+    assert.ok(guard < 1200, 'partida infinita');
     if (state.phase === 'roundEnd') { startRound(state); each(state); continue; }
     if (guard % 5 === 0) state = restoreGame(JSON.parse(JSON.stringify(publicState(state))), random);
     const player = diver(state);

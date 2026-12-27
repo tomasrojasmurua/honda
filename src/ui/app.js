@@ -10,6 +10,8 @@ class App {
   #screen = null;
   #modals = [];
   #toastTimer = 0;
+  #awake = false;
+  #lock = null;
 
   async start() {
     this.root = document.getElementById('app');
@@ -22,6 +24,7 @@ class App {
     addEventListener('resize', () => this.#fit());
     addEventListener('pointerdown', unlock, { passive: true });
     addEventListener('keydown', (event) => { if (event.key === 'Escape') this.back(); });
+    document.addEventListener('visibilitychange', () => this.#renewLock());
     this.#trapBackButton();
   }
 
@@ -49,6 +52,20 @@ class App {
   locate(element) {
     const box = element.getBoundingClientRect(), frame = this.root.getBoundingClientRect();
     return { x: (box.left + box.width / 2 - frame.left) / this.unit, y: (box.top + box.height / 2 - frame.top) / this.unit };
+  }
+
+  /** Evita que el teléfono se apague mientras otros juegan. */
+  keepAwake(on) {
+    this.#awake = on;
+    this.#renewLock();
+  }
+
+  async #renewLock() {
+    if (this.#awake && !document.hidden) {
+      try { this.#lock ??= await navigator.wakeLock?.request('screen'); } catch { /* batería baja o sin soporte */ }
+      this.#lock?.addEventListener('release', () => { this.#lock = null; }, { once: true });
+    }
+    if (!this.#awake) { this.#lock?.release(); this.#lock = null; }
   }
 
   /** El mundo pierde el color (derrotas crueles). */

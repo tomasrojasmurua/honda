@@ -2,6 +2,7 @@
  * El océano: un lienzo de baja resolución detrás de la interfaz. La cámara sigue al buzo
  * de turno, su botín nada alrededor y, cuanto más baja, más cerca está lo que acecha.
  */
+import { CONE, HALO, ORB, disc, makeBrushes } from './brushes.js';
 import { calm, clamp, loadImages, random } from './images.js';
 
 const WATERLINE = 176;
@@ -18,6 +19,9 @@ const POSE_COLUMNS = 24;
 /** De la mitad del buzo a la punta de su linterna. */
 const LAMP = { x: -28, y: 37 };
 const LOOT = { w: 33, h: 31, frames: 4 };
+/** Si los cuadros demoran más que esto (ms), se apagan los adornos. */
+const SLOW_FRAME = 24;
+const JUDGE_FRAMES = 90;
 const IMAGES = ['sea-back', 'sea-front', 'boat', 'divers', 'loot', 'lurker-0', 'lurker-1', 'lurker-2'];
 
 export class Scene {
@@ -29,6 +33,10 @@ export class Scene {
   #focus = { x: 0.56, y: 0.45 };
   #depth = null;
   #bubbles = []; #drops = []; #snow = []; #fish = []; #loot = [];
+  #brushes = makeBrushes();
+  /** Modo liviano para teléfonos lentos. */
+  #lite = false;
+  #frames = 0; #spent = 0;
   #streaks = 0; #ink = 0; #rush = 0;
   #diver = { mode: 'hidden', avatar: 0, x: 0, y: 0, since: 0 };
 
@@ -161,12 +169,24 @@ export class Scene {
 
   #frame(now) {
     requestAnimationFrame((next) => this.#frame(next));
-    const dt = Math.min((now - this.#last) / 1000, 0.05);
+    const real = now - this.#last;
+    const dt = Math.min(real / 1000, 0.05);
     this.#last = now;
     if (!this.#w || document.hidden) return;
+    this.#judge(real);
     this.#time += dt;
     this.#update(dt);
     this.#draw();
+  }
+
+  /** Mide la fluidez cada tanto; una vez liviano, se queda así. */
+  #judge(real) {
+    if (this.#lite || real > 250) return; // más de 250 ms: estaba en segundo plano
+    this.#frames += 1;
+    this.#spent += real;
+    if (this.#frames < JUDGE_FRAMES) return;
+    this.#lite = this.#spent / this.#frames > SLOW_FRAME;
+    this.#frames = this.#spent = 0;
   }
 
   #update(dt) {
@@ -281,18 +301,18 @@ export class Scene {
 
     ctx.drawImage(back, left, farY, w, h, 0, 0, w, h);
     this.#drawFish(ctx, left, farY, t);
-    this.#drawRays(ctx, w, h, t);
+    if (!this.#lite) this.#drawRays(ctx, w, t);
     this.#drawLurker(ctx, w, h, t);
     ctx.drawImage(front, left, nearY, w, h, 0, 0, w, h);
     this.#drawSurface(ctx, w, farY, t);
     this.#drawSnow(ctx, w, h, nearY, t);
-    if (dark > 0) this.#drawNight(ctx, w, h, dark, t);
-    this.#drawOrbs(ctx, w, h, nearY, dark, t);
+    if (dark > 0) this.#drawNight(ctx, w, h, dark);
+    if (!this.#lite) this.#drawOrbs(ctx, w, h, nearY, dark, t);
     this.#drawRush(ctx, w, h, t);
     this.#drawLoot(ctx, false, t);
     this.#drawDiver(ctx, t);
     this.#drawLoot(ctx, true, t);
-    this.#drawGlitter(ctx, t);
+    if (!this.#lite) this.#drawGlitter(ctx, t);
     this.#drawBubbles(ctx, t, farY);
     for (const { x, y, size } of this.#drops) { ctx.fillStyle = '#e8ffff'; ctx.fillRect(Math.round(x), Math.round(y), size, size); }
     this.#drawEffects(ctx, w, h, t);
@@ -303,13 +323,17 @@ export class Scene {
     if (y < -20) return;
     const bob = Math.round(Math.sin(t * 1.4) * 1.6);
     ctx.drawImage(this.#images.boat, Math.round(w * 0.5 - 37), y - 42 + bob);
+    // Un solo trazo por color: tres rellenos en vez de cientos.
+    const body = new Path2D(), foam = new Path2D(), glints = new Path2D();
     for (let x = 0; x < w; x++) {
       const crest = Math.round(Math.sin(x * 0.09 + t * 1.6) * 1.3 + Math.sin(x * 0.21 - t * 1.1) * 0.9);
-      ctx.fillStyle = '#35b0a8';
-      ctx.fillRect(x, y + crest, 1, 8 - crest);
-      ctx.fillStyle = '#fff1c4';
-      ctx.fillRect(x, y + crest, 1, 1);
-      if ((x + Math.floor(t * 5)) % 17 < 6) { ctx.fillStyle = '#8be8cf'; ctx.fillRect(x, y + crest + 3, 1, 1); }
+      body.rect(x, y + crest, 1, 8 - crest);
+      foam.rect(x, y + crest, 1, 1);
+      if ((x + Math.floor(t * 5)) % 17 < 6) glints.rect(x, y + crest + 3, 1, 1);
+    }
+    for (const [color, path] of [['#35b0a8', body], ['#fff1c4', foam], ['#8be8cf', glints]]) {
+      ctx.fillStyle = color;
+      ctx.fill(path);
     }
   }
 
@@ -330,39 +354,31 @@ export class Scene {
   }
 
   /** Haces de sol que se mecen cerca de la superficie. */
-  #drawRays(ctx, w, h, t) {
+  #drawRays(ctx, w, t) {
     const strength = clamp(1 - this.#camera / 520);
     if (strength <= 0) return;
     const top = Math.max(0, Math.round(WATERLINE - this.#camera * PARALLAX));
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 4; i++) {
-      const base = w * (0.08 + i * 0.27) + Math.sin(t * 0.35 + i * 1.7) * 16;
-      const glow = (0.5 + 0.5 * Math.sin(t * 0.6 + i * 2.1)) * 0.11 * strength;
-      for (let y = top; y < h; y += 3) {
-        const fade = 1 - (y - top) / h;
-        ctx.fillStyle = `rgba(190, 255, 226, ${(glow * fade).toFixed(3)})`;
-        ctx.fillRect(Math.round(base + (y - top) * 0.34), y, 10 + i * 3 + Math.round((y - top) * 0.07), 3);
-      }
-    }
+    this.#brushes.rays.forEach((ray, i) => {
+      ctx.globalAlpha = (0.5 + 0.5 * Math.sin(t * 0.6 + i * 2.1)) * 0.11 * strength;
+      ctx.drawImage(ray, Math.round(w * (0.08 + i * 0.27) + Math.sin(t * 0.35 + i * 1.7) * 16), top);
+    });
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
   /** Vida luminosa del fondo: aparece cuando ya no llega el sol. */
   #drawOrbs(ctx, w, h, camera, dark, t) {
     if (dark < 0.25) return;
-    const colors = ['125, 255, 216', '207, 135, 232', '134, 201, 242'];
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 16; i++) {
       const z = 0.5 + (i % 5) * 0.16;
       const x = (((i * 83 + Math.sin(t * 0.3 + i) * 22) % w) + w) % w;
       const y = (((i * 131 - camera * z - t * 4) % (h + 40)) + h + 40) % (h + 40) - 20;
-      const beat = 0.5 + 0.5 * Math.sin(t * 1.3 + i * 1.9);
-      for (const [radius, alpha] of [[7, 0.1], [4, 0.2], [1, 0.9]]) {
-        ctx.fillStyle = `rgba(${colors[i % 3]}, ${(alpha * beat * dark).toFixed(2)})`;
-        ctx.fillRect(Math.round(x - radius), Math.round(y - radius / 2), radius * 2, radius);
-        ctx.fillRect(Math.round(x - radius / 2), Math.round(y - radius), radius, radius * 2);
-      }
+      ctx.globalAlpha = (0.5 + 0.5 * Math.sin(t * 1.3 + i * 1.9)) * dark;
+      ctx.drawImage(this.#brushes.orbs[i % 3], Math.round(x) - ORB, Math.round(y) - ORB);
     }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -406,44 +422,27 @@ export class Scene {
   }
 
   /** Oscuridad con recortes escalonados: un halo y el cono de la linterna. */
-  #drawNight(ctx, w, h, dark, t) {
+  #drawNight(ctx, w, h, dark) {
     const night = this.#night.getContext('2d');
     const { x, y, mode } = this.#diver;
     night.globalCompositeOperation = 'source-over';
     night.clearRect(0, 0, w, h);
     night.fillStyle = `rgba(5, 2, 20, ${(dark * 0.74).toFixed(2)})`;
     night.fillRect(0, 0, w, h);
+    const lit = mode === 'swim' || mode === 'dash';
+    const lamp = [Math.round(x + LAMP.x) - CONE.x, Math.round(y + LAMP.y)];
     if (mode !== 'hidden') {
       night.globalCompositeOperation = 'destination-out';
-      const flicker = Math.round(Math.sin(t * 9) * 1.5);
-      for (const [radius, strength] of [[84, 0.28], [64, 0.36], [44, 0.5]]) this.#disc(night, x, y, radius + flicker, strength);
-      if (mode === 'swim' || mode === 'dash') {
-        for (const [spread, strength] of [[0.62, 0.35], [0.42, 0.5], [0.24, 0.6]]) this.#cone(night, x + LAMP.x, y + LAMP.y, spread, strength);
-      }
+      night.drawImage(this.#brushes.halo, Math.round(x) - HALO, Math.round(y) - HALO);
+      if (lit) night.drawImage(this.#brushes.shade, ...lamp);
     }
     ctx.drawImage(this.#night, 0, 0);
-    if (mode === 'swim' || mode === 'dash') {
+    if (lit) {
       ctx.globalCompositeOperation = 'lighter';
-      for (const [spread, strength] of [[0.5, 0.07], [0.26, 0.12]]) this.#cone(ctx, x + LAMP.x, y + LAMP.y, spread, strength * dark, '255, 226, 140');
+      ctx.globalAlpha = dark;
+      ctx.drawImage(this.#brushes.beam, ...lamp);
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-    }
-  }
-
-  #disc(ctx, cx, cy, radius, strength) {
-    ctx.fillStyle = `rgba(0, 0, 0, ${strength})`;
-    for (let dy = -radius; dy <= radius; dy += 2) {
-      const half = Math.round(Math.sqrt(radius * radius - dy * dy));
-      ctx.fillRect(Math.round(cx) - half, Math.round(cy) + dy, half * 2, 2);
-    }
-  }
-
-  /** Cono hacia abajo a la izquierda, por filas. */
-  #cone(ctx, x, y, spread, strength, color = '0, 0, 0') {
-    ctx.fillStyle = `rgba(${color}, ${strength})`;
-    for (let i = 0; i < 130; i += 2) {
-      const center = x - i * 0.62;
-      const half = 2 + i * spread;
-      ctx.fillRect(Math.round(center - half), Math.round(y + i), Math.round(half * 2), 2);
     }
   }
 
@@ -509,7 +508,7 @@ export class Scene {
       const strength = Math.min(0.62, this.#ink);
       for (let i = 0; i < 9; i++) {
         const radius = Math.round((14 + (i * 11) % 22) * Math.min(1, (1 - this.#ink) * 4));
-        this.#disc(ctx, w * (0.15 + (i * 0.37) % 0.75), h * (0.25 + (i * 0.23) % 0.4), radius, strength);
+        disc(ctx, Math.round(w * (0.15 + (i * 0.37) % 0.75)), Math.round(h * (0.25 + (i * 0.23) % 0.4)), radius, `rgba(0, 0, 0, ${strength})`);
       }
     }
   }

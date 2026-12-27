@@ -3,7 +3,7 @@ import { shuffle } from '../core/rng.js';
 import { AVATARS } from '../config.js';
 import { Referee } from './referee.js';
 
-const BOT_NAMES = ['Coral', 'Ancla', 'Bruma', 'Marea', 'Salitre', 'Boya', 'Percebe', 'Quilla'];
+const BOT_NAMES = ['Coral', 'Ancla', 'Bruma', 'Marea', 'Salitre', 'Boya', 'Percebe', 'Quilla', 'Arena', 'Sargazo', 'Timón', 'Espuma'];
 export const ME = 'yo';
 
 /** Rivales de IA con nombre y avatar libres. */

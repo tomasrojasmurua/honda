@@ -1,6 +1,6 @@
-"""Buzos: seis animales con casco de bronce. Cabeza (avatar) y cuerpo completo nadando."""
+"""Buzos: diez personajes con casco de bronce. Cabeza (avatar) y cuerpo completo nadando."""
 import numpy as np
-from creatures import CREAM, GOLD, SLATE, TEAL, sin
+from creatures import CORAL, CREAM, GOLD, SLATE, TEAL, sin
 from pixel import ramp
 
 BRASS = ramp('#4a2320 #85451f #bd7a2a #e6ac45 #ffd980 #fff5cf')
@@ -14,6 +14,10 @@ CREW = [
     ('panda', ramp('#1f4a24 #347a34 #58ac48 #8cd668 #c8f59a'), ramp('#8a92b0 #b8c0d8 #dfe5f2 #f4f7ff #ffffff')),
     ('conejo', ramp('#26134a #452078 #6f35a8 #a055d0 #cf87e8'), ramp('#7a5a6a #b08a94 #dcb8ba #f5dcd8 #fff4f0')),
     ('robot', ramp('#131c4a #1f3a7d #2f66b3 #4a98dc #86c9f2'), SLATE[1:]),
+    ('pinguino', ramp('#6a3410 #a85a18 #e08426 #ffb04a #ffd98a'), ramp('#101428 #1c2444 #303f66 #4a5c88 #7088b0')),
+    ('perro', ramp('#5c1f4a #94306c #d04c90 #f27cb0 #ffb4d0'), ramp('#6a4630 #a07448 #d0a468 #ecca90 #fff0c8')),
+    ('mono', ramp('#46520e #728018 #a8b828 #d4de50 #f2f69a'), ramp('#2c1a18 #52302a #7c4c3a #a87050 #cc9870')),
+    ('dino', ramp('#3a4258 #66708c #98a4be #c6d0e2 #f2f6ff'), ramp('#143c50 #1c6478 #2c9494 #58c4a8 #a4ecc4')),
 ]
 
 
@@ -47,7 +51,27 @@ def face(a, kind, fur, x, y, k):
             a.flat(e(s * 2.4, 0, 1.4, 1.5), '#7dffd8')
         a.flat(a.box(x - 2.6 * k, y + 3.6 * k, 5.2 * k, 1.1 * k), dark)
         return
+    if kind == 'perro':
+        for s in (-1, 1):
+            a.solid(e(s * 6.6, .6, 2.4, 5, -s * .25), ramp('#3a2018 #6a3c28 #94583a #b87850'), 2 * k, clip=visor)
+    if kind == 'mono':
+        for s in (-1, 1):
+            a.solid(e(s * 7, 1, 2.6, 2.8), fur, 2 * k, clip=visor); a.flat(e(s * 7, 1, 1.3, 1.5), '#f0b48c', clip=visor)
+    if kind == 'dino':
+        for dx in (-4, 0, 4):
+            a.solid(p((dx - 2, -3.4), (dx, -8 + abs(dx) * .3), (dx + 2, -3.4)), CORAL, 2 * k, clip=visor)
     a.solid(e(0, 1.6, 7, 6), fur, 6 * k, clip=visor)
+    head = np.maximum(visor, e(0, 1.6, 7, 6))
+    if kind == 'pinguino':
+        for s in (-1, 1):
+            a.flat(e(s * 2.6, 1.6, 3, 3.6), '#fdfbf0', clip=head)
+        a.flat(e(0, 5, 5, 3), '#fdfbf0', clip=head)
+    if kind == 'mono':
+        for s in (-1, 1):
+            a.flat(e(s * 2.4, .8, 2.9, 2.8), '#f0c8a0', clip=head)
+        a.flat(e(0, 4.6, 5, 3.2), '#f0c8a0', clip=head)
+    if kind == 'perro':
+        a.flat(e(3.2, 0, 2.9, 3.2), '#94583a', clip=head); a.flat(e(0, 4.8, 3.8, 2.8), '#fff4e4', clip=head)
     if kind == 'zorro':
         for s in (-1, 1):
             a.flat(e(s * 4.2, 4.4, 3.4, 2.8), '#fff4e4', clip=np.maximum(visor, e(0, 1.6, 7, 6)))
@@ -68,8 +92,16 @@ def face(a, kind, fur, x, y, k):
         else:
             a.flat(e(s * 3, 0.8, 1.25, 1.6), dark)
             a.flat(e(s * 3 - 0.4, 0.2, 0.5, 0.55), '#ffffff')
-    a.flat(e(0, 3.3, 1.1, 0.8), '#ff7a8a' if kind in ('gato', 'conejo') else dark)
-    a.flat(a.curve([(x - 1.5 * k, y + 5 * k), (x, y + 4.5 * k), (x + 1.5 * k, y + 5 * k)], 0.4 * k), '#5e2a30')
+    if kind == 'pinguino':
+        a.solid(p((-2, 2.6), (2, 2.6), (0, 5.4)), GOLD, 2 * k)
+        return
+    if kind == 'dino':
+        for s in (-1, 1):
+            a.flat(e(s * 1.2, 4, .5, .5), dark)
+        a.flat(a.curve([(x - 3 * k, y + 5.6 * k), (x, y + 6.4 * k), (x + 3 * k, y + 5.6 * k)], 0.4 * k), dark)
+        return
+    a.flat(e(0, 3.3, *((1.7, 1.2) if kind == 'perro' else (1.1, 0.8))), '#ff7a8a' if kind in ('gato', 'conejo') else dark)
+    a.flat(a.curve([(x - 1.6 * k, y + 4.7 * k), (x, y + 5.5 * k), (x + 1.6 * k, y + 4.7 * k)], 0.4 * k), '#5e2a30')
 
 
 def helmet(a, kind, suit, fur, x, y, k):

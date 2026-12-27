@@ -206,7 +206,13 @@ def sheet(images, columns):
 
 
 def save(image, name):
-    image.save(OUT / name)
+    """Guarda sin pérdida; con 256 colores o menos usa paleta, que pesa mucho menos."""
+    solid = image.convert('RGBA')
+    if len(solid.getcolors(1 << 24)) <= 256:
+        image = solid.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        if image.convert('RGBA').tobytes() != solid.tobytes():
+            image = solid
+    image.save(OUT / name, optimize=True)
 
 
 def main():

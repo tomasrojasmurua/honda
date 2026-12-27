@@ -19,7 +19,7 @@ test('los paquetes MQTT sobreviven a cortes en cualquier byte', () => {
 test('solo quien tiene el código puede leer la sala', async () => {
   const mine = await roomSecrets('ABCDE');
   const other = await roomSecrets('ABCDF');
-  const sealed = await seal(mine.key, { hola: 'ñandú' });
+  const sealed = await seal(mine.key, JSON.stringify({ hola: 'ñandú' }));
   assert.deepEqual(await unseal(mine.key, sealed), { hola: 'ñandú' });
   await assert.rejects(unseal(other.key, sealed));
   assert.notEqual(mine.topic, other.topic);
@@ -38,7 +38,7 @@ function until(mock, done, max = 600_000) {
 const seats = [{ id: 'a', name: 'Ana', avatar: 0 }, { id: 'b', name: 'Beto', avatar: 1 }];
 
 test('una partida solo de IA termina sola; la pausa la congela', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const bots = seats.map((seat) => ({ ...seat, bot: 'normal' }));
   const referee = new Referee({ seats: bots, rounds: 3, limit: 10, onChange() {} });
   referee.start();
@@ -52,7 +52,7 @@ test('una partida solo de IA termina sola; la pausa la congela', (t) => {
 });
 
 test('si alguien no responde, el reloj baja una vez y luego lo hace subir; si se va, juega la IA', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const referee = new Referee({ seats, rounds: 3, limit: 10, onChange() {} });
   referee.start();
   until(t.mock, () => referee.game.turn === 'b', 60_000);
@@ -64,7 +64,7 @@ test('si alguien no responde, el reloj baja una vez y luego lo hace subir; si se
 });
 
 test('una decisión ajena, repetida o atrasada se ignora', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const referee = new Referee({ seats, rounds: 3, limit: 0, onChange() {} });
   referee.start();
   const { tick } = referee.game;
@@ -77,7 +77,7 @@ test('una decisión ajena, repetida o atrasada se ignora', (t) => {
 });
 
 test('saltar acelera solo el turno de la IA', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const referee = new Referee({ seats: [{ ...seats[0], bot: 'normal' }, seats[1]], rounds: 3, limit: 0, onChange() {} });
   referee.start();
   referee.skip();

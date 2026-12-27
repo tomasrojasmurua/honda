@@ -2,7 +2,7 @@
 import { buzz, duck, heartbeat, play, setDepth } from '../../audio/synth.js';
 import { BUBBLE, CARD_INFO, CURRENT, CURRENT_CARDS, OCTOPUS, OCTOPUS_POINTS, SEABED, TIERS, TREASURE_POINTS, isCreature, isTreasure, multiplier } from '../../core/cards.js';
 import { Backlog } from '../../core/backlog.js';
-import { cardsLeft, findPlayer, haul } from '../../core/engine.js';
+import { cardsLeft, findPlayer, haul, ranking, turnOrder } from '../../core/engine.js';
 import { applyEvent, clearTable, describe } from '../../core/replay.js';
 import { DURATION, LOSS, SAFE_RISE, SETTLE, cruelty, eventTime, glory, rateOf } from '../../core/timing.js';
 import { Effects } from '../../gfx/fx.js';
@@ -12,7 +12,7 @@ import { confirm, rules, settings } from '../dialogs.js';
 import { avatar, bigCard, button, cardName, deckPile, fill, h, icon, iconButton, miniCard, pulse, rollNumber, wait } from '../dom.js';
 import { Reveal } from '../reveal.js';
 import { showHome } from './home.js';
-import { leaveRoom, showLobby } from './lobby.js';
+import { REJECTED, leaveRoom, showLobby } from './lobby.js';
 import { roundSummary, showResults } from './results.js';
 
 const QUESTIONS = ['¿Una más?', '¿Te la juegas?', '¿Bajas otra vez?', '¿Subes con lo tuyo?', '¿Hasta dónde llegas?'];
@@ -45,10 +45,12 @@ class Table {
   /** Hasta cuándo esperar respuesta a la decisión enviada; luego se puede volver a intentar. */
   #sentUntil = 0;
   #heartLevel = 0;
+  #followed = null;
   #closeSummary = null;
   #closePause = null;
   #closeAim = null;
   #timerTick = -1;
+  #askedTick = -1;
 
   constructor(session) {
     this.#session = session;
@@ -61,6 +63,7 @@ class Table {
     this.#session.addEventListener('emote', this.#onEmote);
     this.#session.addEventListener('rejected', this.#onRejected);
     document.addEventListener('visibilitychange', this.#onHidden);
+    app.keepAwake(true);
     app.show({ element: this.el, onback: () => this.#menu(), onclose: () => this.#close(), onresize: () => this.#aimScene() });
     this.#aimScene();
     this.#backlog = new Backlog(this.#shown.tick === 1 ? 0 : this.#shown.tick);
@@ -74,6 +77,7 @@ class Table {
   #close() {
     this.#closed = true;
     app.numb(false);
+    app.keepAwake(false);
     heartbeat(0);
     this.#session.removeEventListener('change', this.#onChange);
     this.#session.removeEventListener('emote', this.#onEmote);
@@ -94,7 +98,7 @@ class Table {
   get #myTurn() { return this.#shown.turn === this.#session.meId; }
 
   #rate(player) {
-    return rateOf(player, this.#session.view.skipping || this.#backlog?.size > 3);
+    return rateOf(player, this.#shown.players.length, this.#session.view.skipping || this.#backlog?.size > 3);
   }
 
   #loot() {
@@ -110,7 +114,7 @@ class Table {
   // --- Estructura fija ---
   #build() {
     const { online, meId } = this.#session;
-    this.title = h('h2');
+    this.title = button('', () => this.#standings(), { kind: 'title', ariaLabel: 'Ver posiciones' });
     this.timer = h('div.timer', { hidden: true }, h('i'));
     this.cells = new Map(this.#shown.players.filter(({ id }) => id !== meId).map((player) => [player.id, this.#cell(player)]));
     this.rail = h('ol.rail', { ariaHidden: 'true' }, ...Array.from({ length: SEABED }, (_, i) => {
@@ -156,9 +160,19 @@ class Table {
   #render() {
     const { round, rounds, players } = this.#shown;
     this.title.textContent = `Ronda ${round}/${rounds}`;
+    this.#followTurn();
     for (const player of players) if (player.id !== this.#session.meId) this.#renderRival(player);
     this.#renderDock();
     this.#renderActions();
+  }
+
+  /** Con mucha gente la fila se desliza sola hasta quien bucea. */
+  #followTurn() {
+    const el = this.cells.get(this.#shown.turn)?.el;
+    if (!el || this.#followed === this.#shown.turn) return;
+    this.#followed = this.#shown.turn;
+    const row = el.parentElement;
+    row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
   }
 
   /** El mazo pierde grosor con cada carta que sale. */
@@ -240,7 +254,7 @@ class Table {
     }
     this.question.textContent = this.#forced > 0 ? `Corriente: ${this.#forced === 1 ? 'queda 1 carta' : `quedan ${this.#forced} cartas`}`
       : !mine ? this.#watchText(player) : this.#busy ? '' : this.#ask(player);
-    if (canAct) pulse(this.question, 'pop');
+    if (canAct && this.#askedTick !== game.tick) { this.#askedTick = game.tick; pulse(this.question, 'pop'); }
 
     this.#beat(canAct ? Number(this.dock.dataset.heat) : 0);
     this.#renderTimer(canAct);
@@ -260,7 +274,13 @@ class Table {
     if (player.status === 'safe') return player.id === this.#session.meId ? '¡Estás a salvo!' : `${player.name} está a salvo`;
     if (player.status === 'lost') return player.id === this.#session.meId ? 'Se lo tragó el fondo' : `${player.name} lo perdió todo`;
     if (!this.#busy && this.#session.view.game.aim) return `${player.name} elige a quién…`;
+    if (this.#nextUp === this.#session.meId) return `${player.name} bucea · ¡sigues tú!`;
     return this.#busy ? `Turno de ${player.name}` : `${player.name} lo está pensando…`;
+  }
+
+  /** Quién va después en esta ronda. */
+  get #nextUp() {
+    return turnOrder(this.#shown).find((player) => player.status === 'waiting')?.id;
   }
 
   #beat(level) {
@@ -282,7 +302,7 @@ class Table {
     };
     const close = app.modal(steal ? '¿A quién le robas?' : '¿Para quién?', h('div.stack', {},
       h('p', {}, steal ? `Te llevas hasta ${OCTOPUS_POINTS} puntos suyos` : `${CURRENT_CARDS} cartas seguidas: tú ahora, o un rival en su próximo turno`),
-      ...aim.options.map(choice)), { dismissible: false, onclose: () => { this.#closeAim = null; } });
+      h(`div.targets${aim.options.length > 5 ? '.many' : ''}`, {}, ...aim.options.map(choice))), { dismissible: false, onclose: () => { this.#closeAim = null; } });
     this.#closeAim = close;
     buzz([20, 40, 20]);
   }
@@ -467,7 +487,7 @@ class Table {
 
   async #playTurn(player, time, text, mine) {
     this.reveal.clear();
-    this.value.textContent = '0';
+    rollNumber(this.value, 0, 0);
     app.scene.jump(player.avatar);
     this.#render();
     this.#say(text, mine ? 'good' : '');
@@ -575,6 +595,11 @@ class Table {
   }
 
   // --- Ventanas ---
+  #standings() {
+    app.modal('Posiciones', h('ol.scores', {}, ...ranking(this.#shown).map(({ player, place }) =>
+      h(`li${player.id === this.#session.meId ? '.me' : ''}`, {}, h('b', {}, place), avatar(player.avatar), h('span', {}, player.name), h('strong', {}, player.total)))));
+  }
+
   #inspect(id) {
     const player = findPlayer(this.#shown, id);
     const cards = handOf(player);
@@ -633,7 +658,7 @@ class Table {
     setTimeout(() => bubble.remove(), 2400);
   };
 
-  #onRejected = () => { leaveRoom(this.#session); app.toast('El anfitrión te sacó'); };
+  #onRejected = ({ detail }) => { leaveRoom(this.#session); app.toast(REJECTED[detail]); };
 
   #onHidden = () => {
     if (document.hidden && !this.#session.online && !this.#closed && !this.#session.view.pausedBy

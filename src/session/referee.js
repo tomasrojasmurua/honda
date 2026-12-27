@@ -8,6 +8,8 @@ import { randomSeed, seededRng } from '../core/rng.js';
 import { animationTime } from '../core/timing.js';
 
 const TICK = 100;
+/** Lo máximo que avanza el reloj de una vez: en segundo plano el navegador llama una vez por segundo. */
+const MAX_STEP = 1100;
 const ROUND_BREAK = 12_000;
 const GRACE = 1200;
 
@@ -15,6 +17,7 @@ export class Referee {
   #timer = null;
   #tasks = [];
   #now = 0;
+  #last = 0;
   #away = new Set();
   #stopped = false;
 
@@ -39,6 +42,7 @@ export class Referee {
   }
 
   start() {
+    this.#last = Date.now();
     this.#timer = setInterval(() => this.#advance(), TICK);
     this.#beginStep();
   }
@@ -159,8 +163,11 @@ export class Referee {
 
   /** El reloj propio se detiene en pausa y no salta si el teléfono se durmió. */
   #advance() {
+    const now = Date.now();
+    const elapsed = Math.min(MAX_STEP, Math.max(0, now - this.#last));
+    this.#last = now;
     if (this.pausedBy) return;
-    this.#now += TICK;
+    this.#now += elapsed;
     const due = this.#tasks.filter((task) => task.at <= this.#now);
     this.#tasks = this.#tasks.filter((task) => task.at > this.#now);
     for (const task of due) if (!this.#stopped) task.run();
