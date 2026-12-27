@@ -166,6 +166,13 @@ test('si todas las cartas están en mano, el buzo sube a salvo', () => {
   assert.deepEqual(types(state), ['safe', 'turn']);
 });
 
+test('al perder queda registrado cuántas iguales había', () => {
+  const state = table([3, 9, 3, 12], { creatures: [3], dives: 1 });
+  down(state);
+  const lost = state.events.find((event) => event.type === 'lost');
+  assert.deepEqual([lost.copies, lost.of], [2, 4]);
+});
+
 test('una corriente que se rebaraja a sí misma no se encadena sin fin', () => {
   const state = table(['K']);
   state.discard = [];

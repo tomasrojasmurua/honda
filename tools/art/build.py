@@ -94,6 +94,16 @@ def corners(a, key, colors):
         a.flat(a.box(x - 1.5, y - 1.5, 1, 1), '#ffffff')
 
 
+def figure(key, t):
+    """La criatura o tesoro, en su lugar de la carta pero sin ella."""
+    s = Art(CARD_W, CARD_H, 1.12, (32 / 1.12 - 24, ((44 if key in treasures.ALL else 39) + np.sin(t * 2 * np.pi) * 0.9) / 1.12 - 22))
+    ART[key](s, t)
+    s.outline()
+    if key == '10':  # mira a la derecha para que el número no tape su farol
+        s.alpha, s.color = s.alpha[:, ::-1], s.color[:, ::-1]
+    return s
+
+
 def card(key, name, t):
     special = not key.isdigit()
     colors = metal(key)
@@ -105,11 +115,7 @@ def card(key, name, t):
     for i in range(6):
         by = (58 - (i * 17 + t * 14) % 50)
         a.flat(a.ellipse(9 + (i * 23) % 47, by + 6, 0.8 + i % 2 * 0.6, 0.8 + i % 2 * 0.6), '#e8ffff', clip=window, opacity=0.6)
-    s = Art(CARD_W, CARD_H, 1.12, (32 / 1.12 - 24, ((44 if key in treasures.ALL else 39) + np.sin(t * 2 * np.pi) * 0.9) / 1.12 - 22))
-    ART[key](s, t)
-    s.outline()
-    if key == '10':  # mira a la derecha para que el número no tape su farol
-        s.alpha, s.color = s.alpha[:, ::-1], s.color[:, ::-1]
+    s = figure(key, t)
     # Sombra que despega a la criatura del fondo.
     shade = np.zeros_like(s.alpha)
     shade[3:, 2:] = s.alpha[:-3, :-2] > 0.5
@@ -210,6 +216,7 @@ def main():
              '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', '11': 'Calamar', '12': 'Cachalote', 'T2': 'Doblón', 'T4': 'Ánfora', 'T6': 'Brújula', 'T8': 'Máscara',
              'T10': 'Cofre', 'T20': 'Ídolo', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
     save(sheet([card(k, n, f / FRAMES) for k, n in names.items() for f in range(FRAMES)], FRAMES), 'cards.png')
+    save(sheet([figure(k, f / FRAMES).image() for k in names for f in range(FRAMES)], FRAMES), 'heroes.png')
     save(sheet([mini(k) for k in names], len(names)), 'minis.png')
     save(back(), 'back.png')
     save(sheet([deck(level) for level in range(11)], 11), 'deck.png')

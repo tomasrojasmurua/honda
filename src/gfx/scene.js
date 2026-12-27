@@ -99,13 +99,14 @@ export class Scene {
     this.burst(24);
   }
 
-  /** Lo mordieron: suelta la linterna y el botín huye. */
-  hurt() {
+  /** Lo mordieron: suelta la linterna. El botín huye o, si fue cruel, se lo tragan entero. */
+  hurt(devoured = false) {
     this.#set('hurt');
     this.burst(50);
     for (const item of this.#loot) {
       const angle = random(0, Math.PI * 2);
-      Object.assign(item, { free: true, vx: Math.cos(angle) * random(90, 190), vy: Math.sin(angle) * random(90, 190) });
+      if (devoured) Object.assign(item, { free: true, eaten: true, vx: 0, vy: 0 });
+      else Object.assign(item, { free: true, vx: Math.cos(angle) * random(90, 190), vy: Math.sin(angle) * random(90, 190) });
     }
   }
 
@@ -252,8 +253,15 @@ export class Scene {
       item.x += (tx - item.x) * ease;
       item.y += (ty - item.y) * ease;
     });
-    for (const item of this.#loot) if (item.free) { item.x += item.vx * dt; item.y += item.vy * dt; }
-    this.#loot = this.#loot.filter((item) => !item.free || (Math.abs(item.x - diver.x) < 320 && Math.abs(item.y - diver.y) < 420));
+    for (const item of this.#loot) {
+      if (item.eaten) {
+        item.vx += (diver.x - item.x) * 14 * dt;
+        item.vy += (diver.y - item.y) * 14 * dt;
+        if (Math.hypot(diver.x - item.x, diver.y - item.y) < 12) { item.gone = true; this.burst(5); }
+      }
+      if (item.free) { item.x += item.vx * dt; item.y += item.vy * dt; }
+    }
+    this.#loot = this.#loot.filter((item) => !item.gone).filter((item) => !item.free || (Math.abs(item.x - diver.x) < 320 && Math.abs(item.y - diver.y) < 420));
   }
 
   #splash(x, y, count) {
@@ -273,15 +281,18 @@ export class Scene {
 
     ctx.drawImage(back, left, farY, w, h, 0, 0, w, h);
     this.#drawFish(ctx, left, farY, t);
+    this.#drawRays(ctx, w, h, t);
     this.#drawLurker(ctx, w, h, t);
     ctx.drawImage(front, left, nearY, w, h, 0, 0, w, h);
     this.#drawSurface(ctx, w, farY, t);
     this.#drawSnow(ctx, w, h, nearY, t);
     if (dark > 0) this.#drawNight(ctx, w, h, dark, t);
+    this.#drawOrbs(ctx, w, h, nearY, dark, t);
     this.#drawRush(ctx, w, h, t);
     this.#drawLoot(ctx, false, t);
     this.#drawDiver(ctx, t);
     this.#drawLoot(ctx, true, t);
+    this.#drawGlitter(ctx, t);
     this.#drawBubbles(ctx, t, farY);
     for (const { x, y, size } of this.#drops) { ctx.fillStyle = '#e8ffff'; ctx.fillRect(Math.round(x), Math.round(y), size, size); }
     this.#drawEffects(ctx, w, h, t);
@@ -315,6 +326,59 @@ export class Scene {
         ctx.fillRect(behind, fy - tail, 2, 1);
         ctx.fillRect(behind, fy + 1 + tail, 2, 1);
       }
+    }
+  }
+
+  /** Haces de sol que se mecen cerca de la superficie. */
+  #drawRays(ctx, w, h, t) {
+    const strength = clamp(1 - this.#camera / 520);
+    if (strength <= 0) return;
+    const top = Math.max(0, Math.round(WATERLINE - this.#camera * PARALLAX));
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const base = w * (0.08 + i * 0.27) + Math.sin(t * 0.35 + i * 1.7) * 16;
+      const glow = (0.5 + 0.5 * Math.sin(t * 0.6 + i * 2.1)) * 0.11 * strength;
+      for (let y = top; y < h; y += 3) {
+        const fade = 1 - (y - top) / h;
+        ctx.fillStyle = `rgba(190, 255, 226, ${(glow * fade).toFixed(3)})`;
+        ctx.fillRect(Math.round(base + (y - top) * 0.34), y, 10 + i * 3 + Math.round((y - top) * 0.07), 3);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Vida luminosa del fondo: aparece cuando ya no llega el sol. */
+  #drawOrbs(ctx, w, h, camera, dark, t) {
+    if (dark < 0.25) return;
+    const colors = ['125, 255, 216', '207, 135, 232', '134, 201, 242'];
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 16; i++) {
+      const z = 0.5 + (i % 5) * 0.16;
+      const x = (((i * 83 + Math.sin(t * 0.3 + i) * 22) % w) + w) % w;
+      const y = (((i * 131 - camera * z - t * 4) % (h + 40)) + h + 40) % (h + 40) - 20;
+      const beat = 0.5 + 0.5 * Math.sin(t * 1.3 + i * 1.9);
+      for (const [radius, alpha] of [[7, 0.1], [4, 0.2], [1, 0.9]]) {
+        ctx.fillStyle = `rgba(${colors[i % 3]}, ${(alpha * beat * dark).toFixed(2)})`;
+        ctx.fillRect(Math.round(x - radius), Math.round(y - radius / 2), radius * 2, radius);
+        ctx.fillRect(Math.round(x - radius / 2), Math.round(y - radius), radius, radius * 2);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Con un buen botín, el agua alrededor brilla de oro. */
+  #drawGlitter(ctx, t) {
+    const count = this.#loot.filter((item) => !item.free).length;
+    if (count < 4 || this.#diver.mode === 'hurt') return;
+    const { x, y } = this.#diver;
+    for (let i = 0; i < count * 4; i++) {
+      const life = (t * 0.7 + i * 0.37) % 1;
+      const angle = i * 2.4 + t * 0.4;
+      const size = life < 0.5 ? life * 5 : (1 - life) * 5;
+      const px = Math.round(x + Math.cos(angle) * (38 + (i * 13) % 44)), py = Math.round(y + Math.sin(angle) * (26 + (i * 7) % 30) - life * 16);
+      ctx.fillStyle = i % 3 ? '#ffdf6a' : '#ffffff';
+      ctx.fillRect(px - Math.round(size / 2), py, Math.max(1, Math.round(size)), 1);
+      ctx.fillRect(px, py - Math.round(size / 2), 1, Math.max(1, Math.round(size)));
     }
   }
 

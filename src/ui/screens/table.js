@@ -1,10 +1,10 @@
 /** La mesa: un buzo a la vez, los demás miran. Anima cada paso y recoge la decisión. */
-import { buzz, heartbeat, play, setDepth } from '../../audio/synth.js';
+import { buzz, duck, heartbeat, play, setDepth } from '../../audio/synth.js';
 import { BUBBLE, CARD_INFO, CURRENT, CURRENT_CARDS, OCTOPUS, OCTOPUS_POINTS, SEABED, TIERS, TREASURE_POINTS, isCreature, isTreasure, multiplier } from '../../core/cards.js';
 import { Backlog } from '../../core/backlog.js';
 import { cardsLeft, findPlayer, haul } from '../../core/engine.js';
 import { applyEvent, clearTable, describe } from '../../core/replay.js';
-import { DURATION, SETTLE, rateOf } from '../../core/timing.js';
+import { DURATION, LOSS, SAFE_RISE, SETTLE, cruelty, eventTime, glory, rateOf } from '../../core/timing.js';
 import { Effects } from '../../gfx/fx.js';
 import { EMOTES } from '../../session/online.js';
 import { app } from '../app.js';
@@ -20,6 +20,9 @@ const QUESTIONS = ['¿Una más?', '¿Te la juegas?', '¿Bajas otra vez?', '¿Sub
 const MAX_BEHIND = 12;
 /** El ídolo merece su propia fanfarria. */
 const BEST_TREASURE = 'T20';
+/** Nombre de cada zona, según el multiplicador que se alcanza. */
+const ZONES = { 2: 'Penumbra', 3: 'Abismo', 4: 'La Fosa' };
+const GLORY = ['', '¡Bien!', '¡Gran captura!', '¡Legendaria!'];
 const REPLY_TIME = 5000;
 
 export function showTable(session) {
@@ -70,6 +73,7 @@ class Table {
 
   #close() {
     this.#closed = true;
+    app.numb(false);
     heartbeat(0);
     this.#session.removeEventListener('change', this.#onChange);
     this.#session.removeEventListener('emote', this.#onEmote);
@@ -186,7 +190,7 @@ class Table {
     this.#setValue(value ?? (player.status === 'safe' ? player.banked : player.status === 'lost' ? 0 : haul(player)));
     this.label.textContent = { diving: 'en juego', safe: 'a salvo', lost: 'perdido' }[player.status];
     this.points.dataset.status = player.status;
-    this.mult.hidden = multiplier(species) < 2 || value !== undefined;
+    this.mult.hidden = player.status === 'lost' || multiplier(species) < 2 || value !== undefined;
     this.mult.textContent = `×${multiplier(species)}`;
     this.purse.textContent = this.#myTurn ? `Total ${player.total}` : `Tú ${this.#me.total}`;
     this.dock.dataset.heat = player.status !== 'diving' ? 0 : species >= 6 ? 3 : species >= 4 ? 2 : species >= 2 ? 1 : 0;
@@ -405,7 +409,7 @@ class Table {
 
     const mine = event.id === this.#session.meId;
     const text = describe(this.#shown, event, this.#session.meId, cardName);
-    const time = DURATION[event.type] * rate;
+    const time = eventTime(event) * rate;
     const say = (tone) => { if (text) this.#say(text, tone); };
     switch (event.type) {
       case 'turn': return this.#playTurn(player, time, text, mine);
@@ -415,12 +419,12 @@ class Table {
         play('tier');
         buzz([30, 30, 60]);
         this.#render();
-        return this.reveal.slam(`×${event.mult}`, time, rate);
+        return this.reveal.slam(`×${event.mult}`, time, rate, ZONES[event.mult]);
       case 'seabed':
         say('good');
         play('tier');
         this.#render();
-        return this.reveal.slam(`×${multiplier(SEABED)}`, time, rate);
+        return this.reveal.slam(`×${multiplier(SEABED)}`, time, rate, ZONES[4]);
       case 'shuffle':
         say('good');
         play('shuffle');
@@ -508,44 +512,59 @@ class Table {
   }
 
   async #playLoss(event, rate, text) {
-    const { y } = app.locate(this.arena);
-    this.reveal.crack();
-    app.fx.flash('#ff2030', 0.7);
-    app.shake(0.6);
-    buzz([50, 30, 50]);
-    await wait(420 * rate);
+    const cruel = cruelty(event.card);
+    const { stare, shut, total, meet, hold, shatter } = LOSS[cruel];
     const full = rate > 0.3;
-    if (full) app.fx.bite(y);
-    await wait(full ? Effects.BITE_CLOSE : 0);
-    this.reveal.clear();
-    app.scene.hurt();
-    if (full) { play('chomp'); app.shake(2.2); buzz([220, 60, 120]); }
+    const twin = this.hand.querySelector(`[data-card="${event.card}"]`) ?? this.hand;
+    const { y } = app.locate(this.arena);
+    duck(total / 1000 * rate);
+    app.numb(cruel > 0 && full);
+    try {
+      await this.reveal.doom({ ...event, cruel, twin: app.locate(twin), rate });
+      if (stare && full) { app.fx.stare(y, stare * rate / 1000); play('stare'); }
+      await wait(stare * rate);
+      this.reveal.clear();
+      if (full) app.fx.bite(y, shut * rate / 1000);
+      await wait(full ? Effects.BITE_CLOSE : 0);
+      app.scene.hurt(cruel === 2);
+      if (full) { play('chomp'); app.shake(1.8 + cruel * 0.7); buzz(cruel === 2 ? [400, 80, 200, 80, 120] : [220, 60, 120]); }
+      if (full && cruel === 2) app.fx.glass(...Object.values(app.locate(this.arena)));
+      await wait(shut * rate);
+    } finally {
+      app.numb(false);
+    }
+    if (this.#closed) return;
     this.points.dataset.status = 'lost';
     this.#setValue(0);
     this.label.textContent = 'perdido';
-    await wait(900 * rate);
+    if (cruel === 2 && full) play('grief');
+    await wait(500 * rate);
     this.#render();
-    this.#say(`${text} −${event.points}`, 'bad');
+    this.#say(event.points > 0 ? `${text} ${event.points}` : text, 'bad');
     pulse(this.hand, 'shake');
-    await wait(Math.max(0, DURATION.lost - 420 - Effects.BITE_CLOSE - 900) * rate);
+    await wait(Math.max(0, total - meet - hold - shatter - stare - Effects.BITE_CLOSE - shut - 500) * rate);
   }
 
+  /** Sube con lo suyo: la fiesta crece con los puntos. */
   async #playSafe(event, player, rate, text) {
+    const party = glory(event.points);
+    const rest = (eventTime(event) - SAFE_RISE) * rate;
     this.reveal.clear();
     app.scene.surface();
     play('rise');
     this.#render();
     this.#say(`${text} +${event.points}`, 'good');
-    await wait(1150 * rate);
-    if (rate > 0.3) {
-      const mine = player.id === this.#session.meId;
-      const goal = mine ? this.purse : this.cells.get(player.id).total;
-      app.fx.coins(...Object.values(app.locate(this.arena)), Math.min(44, 8 + Math.round(event.points / 2)), app.locate(goal));
-      play('chest');
-      buzz([20, 30, 20, 30, 40]);
-      setTimeout(() => pulse(goal, 'bounce'), 700);
-    }
-    await wait((DURATION.safe - 1150) * rate);
+    await wait(SAFE_RISE * rate);
+    if (rate < 0.3) return wait(rest);
+    const goal = player.id === this.#session.meId ? this.purse : this.cells.get(player.id).total;
+    app.fx.coins(...Object.values(app.locate(this.arena)), Math.min(60, 8 + Math.round(event.points / 2)), app.locate(goal));
+    play(party === 3 ? 'legend' : 'chest');
+    buzz([20, 30, 20, 30, 40]);
+    setTimeout(() => pulse(goal, 'bounce'), 700);
+    if (party === 0) return wait(rest);
+    this.banner.hidden = true;
+    if (party > 1) app.fx.rain(rest / 1000 * 0.8);
+    return this.reveal.slam(`+${event.points}`, rest, rate, GLORY[party]);
   }
 
   #say(text, tone = '') {

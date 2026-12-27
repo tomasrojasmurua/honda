@@ -36,7 +36,7 @@ export function showResults(session, game) {
   const record = mine.player.total > store.best;
   save({ best: Math.max(store.best, mine.player.total), wins: store.wins + (won ? 1 : 0) });
   play(won ? 'win' : 'safe');
-  if (won) setTimeout(() => app.fx.sparks(98, 90, 120, undefined, 320), 250);
+  if (won) { app.fx.sparks(98, 90, 120, undefined, 320); app.fx.rain(4); }
 
   const podium = [table[1], table[0], table[2]].filter(Boolean).map(({ player, place }) =>
     h(`div.step.p${place}`, {}, place === 1 && icon('crown'), avatar(player.avatar), h('span', {}, player.name), h('b', {}, player.total)));

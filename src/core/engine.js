@@ -210,7 +210,9 @@ function meetCreature(state, player, value) {
     return;
   }
   player.status = 'lost';
-  state.events.push({ type: 'lost', id: player.id, card: value, points: haul(player) });
+  // Cuántas iguales quedaban al sacarla: mide la mala suerte.
+  const copies = state.deck.filter((card) => card === value).length + 1;
+  state.events.push({ type: 'lost', id: player.id, card: value, points: haul(player), copies, of: state.deck.length + 1 });
 }
 
 function keepCreature(state, player, value) {

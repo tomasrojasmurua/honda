@@ -43,9 +43,13 @@ export const avatar = (index, className = '') =>
 
 const DECK_SIZE = fullDeck().length;
 const ORDER = Object.keys(CARD_INFO);
-const cardStyle = (card) => ({ style: { '--i': ORDER.indexOf(String(card)) } });
+/** Fila de la carta en las hojas de sprites. */
+export const cardIndex = (card) => ORDER.indexOf(String(card));
+const cardStyle = (card) => ({ style: { '--i': cardIndex(card) } });
 export const cardName = (card) => CARD_INFO[card].name;
 export const bigCard = (card) => h('div.card', { ...cardStyle(card), role: 'img', ariaLabel: cardName(card) });
+/** Solo la figura, sin carta: calza justo encima de `bigCard`. */
+export const heroOf = (card) => h('div.hero', { ...cardStyle(card), ariaHidden: 'true' });
 export const miniCard = (card) => h('div.mini', { ...cardStyle(card), role: 'img', ariaLabel: cardName(card) });
 
 /** El mazo: su grosor muestra cuántas cartas quedan. */

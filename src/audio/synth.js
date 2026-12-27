@@ -93,7 +93,26 @@ const EFFECTS = {
     tone(note(-23), { time: 1.1, type: 'sawtooth', gain: 0.12, slide: 0.78 });
     tone(note(25), { time: 0.9, type: 'sine', gain: 0.05 });
   },
-  crack: () => { hiss({ time: 0.16, from: 3800, to: 500, gain: 0.5 }); tone(note(-2), { time: 0.18, type: 'square', gain: 0.16, slide: 0.3 }); },
+  /** Las dos iguales se reconocen. Más cruel, más grave y disonante. */
+  meet: (cruel = 0) => {
+    [0, 1, 6].slice(0, 2 + (cruel > 0)).forEach((n) => tone(note(-12 - cruel * 5 + n), { time: 0.7 + cruel * 0.5, type: 'sawtooth', gain: 0.1 }));
+    hiss({ time: 0.4, from: 200, to: 1600, gain: 0.16 });
+  },
+  /** El corazón se detiene. */
+  flatline: () => {
+    [0, 0.34, 0.78].forEach((at) => tone(note(-26), { at, time: 0.2, type: 'sine', gain: 0.55, slide: 0.6 }));
+    tone(note(19), { at: 1.05, time: 1.5, type: 'sine', gain: 0.085 });
+  },
+  shatter: () => {
+    hiss({ time: 0.5, from: 7000, to: 1500, gain: 0.5 });
+    for (let i = 0; i < 9; i++) tone(note(30 + Math.random() * 18), { at: i * 0.045, time: 0.12, type: 'triangle', gain: 0.08 });
+    tone(note(-20), { time: 0.4, type: 'triangle', gain: 0.4, slide: 0.4 });
+  },
+  stare: () => { tone(note(-31), { time: 1.3, type: 'sawtooth', gain: 0.3, slide: 1.5 }); hiss({ time: 1, from: 90, to: 300, gain: 0.4 }); },
+  grief: () => run([12, 11, 7, 3, 0], 0.32, { type: 'triangle', time: 0.7, gain: 0.13 }),
+  /** Golpe extra para las cartas grandes. */
+  jackpot: () => { tone(note(-19), { time: 0.55, type: 'triangle', gain: 0.5, slide: 0.5 }); run([19, 24, 28, 31], 0.05, { at0: 0.1, time: 0.24, gain: 0.08 }); },
+  legend: () => { run([12, 16, 19, 24, 28, 31, 36, 40], 0.09, { time: 0.4, gain: 0.1 }); [0, 7, 12, 16].forEach((n) => tone(note(n), { at: 0.75, time: 1.4, type: 'triangle', gain: 0.12 })); },
   chomp: () => {
     hiss({ time: 0.5, from: 1400, to: 70, gain: 0.8 });
     tone(note(-14), { time: 0.7, type: 'sawtooth', gain: 0.35, slide: 0.25 });
@@ -131,8 +150,9 @@ export function riser(seconds, depth) {
   duck(seconds + 0.5);
 }
 
-function duck(seconds) {
-  if (!store.music) return;
+/** Baja la música por unos segundos. */
+export function duck(seconds) {
+  if (!store.music || !context) return;
   const now = context.currentTime;
   musicBus.gain.cancelScheduledValues(now);
   musicBus.gain.setTargetAtTime(0.1, now, 0.08);

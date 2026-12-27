@@ -54,7 +54,7 @@ export function describe(state, event, meId, nameOf) {
   switch (event.type) {
     case 'turn': return mine ? '¡Tu turno!' : `Baja ${who}`;
     case 'saved': return mine ? '¡La burbuja te salvó!' : `La burbuja salva a ${who}`;
-    case 'lost': return `¡${nameOf(event.card)} repetida!`;
+    case 'lost': return mine ? `Par de ${event.card}: pierdes` : `Par de ${event.card}: ${who} pierde`;
     case 'safe': return mine ? '¡A salvo!' : `${who} se salva`;
     case 'seabed': return '¡Tocó fondo!';
     case 'prize': return mine ? '¡Mejor inmersión: la corona es tuya!' : `Corona para ${who}`;

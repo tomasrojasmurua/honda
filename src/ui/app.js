@@ -36,6 +36,7 @@ class App {
     // Escala del primer plano (la carta que se revela), también en píxeles enteros.
     style.setProperty('--big', `${Math.floor(real * (roomy ? 2 : 1.5)) / ratio}px`);
     this.unit = unit;
+    this.bigUnit = Math.floor(real * (roomy ? 2 : 1.5)) / ratio;
     const width = Math.min(Math.ceil(innerWidth / unit), MAX_W);
     const height = Math.ceil(innerHeight / unit);
     this.root.style.width = innerWidth / unit <= MAX_W ? '100%' : `${width * unit}px`;
@@ -48,6 +49,11 @@ class App {
   locate(element) {
     const box = element.getBoundingClientRect(), frame = this.root.getBoundingClientRect();
     return { x: (box.left + box.width / 2 - frame.left) / this.unit, y: (box.top + box.height / 2 - frame.top) / this.unit };
+  }
+
+  /** El mundo pierde el color (derrotas crueles). */
+  numb(on) {
+    this.root.classList.toggle('numb', on);
   }
 
   /** Sacude toda la pantalla. */
