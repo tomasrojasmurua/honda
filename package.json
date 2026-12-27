@@ -1,0 +1,15 @@
+{
+  "name": "hondo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HONDO: juego de cartas pixel art de tentar a la suerte, para celular.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "relay": "node tools/relay.mjs",
+    "test": "node --test tests/*.test.js",
+    "balance": "node tools/balance.mjs",
+    "art": "python3 tools/art/build.py"
+  }
+}

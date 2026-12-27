@@ -1,0 +1,91 @@
+/** Marco de la aplicación: escala de píxel, pantallas, ventanas y avisos. */
+import { unlock } from '../audio/synth.js';
+import { Scene } from '../gfx/scene.js';
+import { h, iconButton, pulse } from './dom.js';
+
+const MIN_W = 180, MIN_H = 300, MAX_W = 230;
+
+class App {
+  #screen = null;
+  #modals = [];
+  #toastTimer = 0;
+
+  async start() {
+    this.root = document.getElementById('app');
+    this.stage = this.root.querySelector('main');
+    this.layer = this.root.querySelector('.modals');
+    this.toastBox = this.root.querySelector('.toast');
+    this.scene = await Scene.create(this.root.querySelector('canvas'));
+    this.#fit();
+    addEventListener('resize', () => this.#fit());
+    addEventListener('pointerdown', unlock, { passive: true });
+    addEventListener('keydown', (event) => { if (event.key === 'Escape') this.back(); });
+    this.#trapBackButton();
+  }
+
+  /** Un píxel de arte = un número entero de píxeles reales: siempre nítido. */
+  #fit() {
+    const ratio = devicePixelRatio || 1;
+    const real = Math.max(1, Math.floor(Math.min((innerWidth * ratio) / MIN_W, (innerHeight * ratio) / MIN_H)));
+    const unit = real / ratio;
+    document.documentElement.style.setProperty('--p', `${unit}px`);
+    const width = Math.min(Math.ceil(innerWidth / unit), MAX_W);
+    const height = Math.ceil(innerHeight / unit);
+    this.root.style.width = innerWidth / unit <= MAX_W ? '100%' : `${width * unit}px`;
+    this.scene.resize(width, height);
+    this.#screen?.onresize?.();
+  }
+
+  /** El botón «atrás» del teléfono navega dentro del juego. */
+  #trapBackButton() {
+    const arm = () => { try { history.pushState({ hondo: true }, ''); } catch { /* vista incrustada */ } };
+    arm();
+    addEventListener('popstate', () => { this.back(); arm(); });
+  }
+
+  back() {
+    const modal = this.#modals.at(-1);
+    if (modal) { if (modal.dismissible) modal.close(); return; }
+    this.#screen?.onback?.();
+  }
+
+  /** @param {{element: HTMLElement, onback?: () => void, onclose?: () => void, onresize?: () => void}} screen */
+  show(screen) {
+    for (const modal of [...this.#modals]) modal.close();
+    this.#screen?.onclose?.();
+    this.#screen = screen;
+    this.stage.replaceChildren(screen.element);
+    pulse(screen.element, 'enter');
+  }
+
+  /** Abre una ventana. Devuelve una función para cerrarla. */
+  modal(title, content, { dismissible = true, onclose, className = '' } = {}) {
+    const opener = document.activeElement;
+    const close = () => {
+      if (!this.#modals.includes(entry)) return;
+      this.#modals = this.#modals.filter((other) => other !== entry);
+      shade.remove();
+      onclose?.();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+    const box = h(`section.panel.dialog${className && `.${className}`}`, { role: 'dialog', ariaModal: 'true', ariaLabel: title, tabIndex: -1 },
+      h('header', {}, h('h2', {}, title), dismissible && iconButton('close', 'Cerrar', close)),
+      content);
+    const shade = h('div.shade', { onclick: (event) => { if (event.target === shade && dismissible) close(); } }, box);
+    const entry = { close, dismissible };
+    this.#modals.push(entry);
+    this.layer.append(shade);
+    box.focus({ preventScroll: true });
+    return close;
+  }
+
+  toast(text) {
+    clearTimeout(this.#toastTimer);
+    this.toastBox.textContent = text;
+    this.toastBox.hidden = false;
+    pulse(this.toastBox, 'pop');
+    this.#toastTimer = setTimeout(() => { this.toastBox.hidden = true; }, 2600);
+  }
+}
+
+export const app = new App();

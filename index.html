@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>HONDO</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Baja, captura criaturas y sube a tiempo. Juego de cartas pixel art para jugar con amigos o contra la IA.">
+  <meta name="theme-color" content="#2b1b52">
+  <meta property="og:title" content="HONDO">
+  <meta property="og:description" content="¿Bajas una más? Juego de cartas para 2 a 6.">
+  <meta property="og:image" content="assets/icon-512.png">
+  <link rel="icon" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <canvas aria-hidden="true"></canvas>
+    <main></main>
+    <div class="modals"></div>
+    <p class="toast" role="status" hidden></p>
+    <p id="loading">Bajando…</p>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
