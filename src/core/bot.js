@@ -2,12 +2,12 @@
  * IA. Decide solo con información pública, igual que una persona.
  * Compara lo que ya tiene con el valor esperado de sacar una carta más.
  */
-import { BUBBLE, CHEST_POINTS, CURRENT, OCTOPUS, OCTOPUS_POINTS, PEARL, isCreature } from './cards.js';
+import { BUBBLE, OCTOPUS, OCTOPUS_POINTS, PRIZE_POINTS, isCreature, isTreasure } from './cards.js';
 import { haul, risk, unseenCards } from './engine.js';
 
 /**
  * noise: error al valorar.
- * race: cuánto se adapta al marcador y al cofre.
+ * race: cuánto se adapta al marcador y a la corona.
  */
 export const LEVELS = Object.freeze({
   facil: { name: 'Fácil', noise: 0.5, race: 0 },
@@ -20,16 +20,14 @@ function expectedDive(state, player) {
   const pool = unseenCards(state);
   if (!pool.length) return 0;
   const now = haul(player);
-  const danger = player.bubbles > 0 ? 0 : risk(state, player);
   const outcome = (card) => {
     if (isCreature(card)) {
       if (!player.creatures.includes(card)) return haul({ ...player, creatures: [...player.creatures, card] });
       return player.bubbles > 0 ? now : 0;
     }
-    if (card === PEARL) return haul({ ...player, pearls: player.pearls + 1 });
+    if (isTreasure(card)) return haul({ ...player, treasures: [...player.treasures, card] });
     if (card === BUBBLE) return now * 1.12;
     if (card === OCTOPUS) return now + OCTOPUS_POINTS;
-    if (card === CURRENT) return now * (1 - danger) ** 2 * 1.25;
     return now;
   };
   return pool.reduce((sum, card) => sum + outcome(card), 0) / pool.length;
@@ -61,9 +59,16 @@ export function decide(state, player, rng) {
   if (danger === 0) return 'down';
 
   const bestSoFar = Math.max(0, ...state.players.map((other) => other.banked));
-  const chest = now <= bestSoFar && bestSoFar - now < 15 ? CHEST_POINTS * 0.4 * level.race : 0;
+  const prize = now <= bestSoFar && bestSoFar - now < 15 ? PRIZE_POINTS * 0.4 * level.race : 0;
   const factor = 1 + (raceFactor(state, player) - 1) * level.race;
   const wobble = 1 + (rng() * 2 - 1) * level.noise;
-  const dive = (expectedDive(state, player) * 1.04 + chest) * factor * wobble;
+  const dive = (expectedDive(state, player) * 1.04 + prize) * factor * wobble;
   return dive > now ? 'down' : 'up';
+}
+
+/** A quién mandar la corriente o el pulpo: al rival con más puntos; la IA fácil elige al azar. */
+export function decideTarget(state, player, rng) {
+  const rivals = state.players.filter((other) => other !== player && state.aim.options.includes(other.id));
+  if (player.bot === 'facil') return state.aim.options[Math.floor(rng() * state.aim.options.length)];
+  return rivals.sort((a, b) => b.total - a.total)[0].id;
 }

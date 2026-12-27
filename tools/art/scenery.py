@@ -43,29 +43,6 @@ def logo():
     return a.image()
 
 
-def chest(opened):
-    a = Art(40, 34, 1, (2, 2))
-    wood = ramp('#3a1a1e #6b3320 #9c5a2a #c98440 #e8b060')
-    if opened:
-        a.glow(18, 14, 18, '#ffe48f', 0.9)
-        a.solid(a.poly([(4, 13), (6, 3), (30, 3), (32, 13)], 1), wood, 4, bias=-0.15)
-        a.solid(a.ellipse(18, 15, 13, 6), GOLD, 5)
-        for x, y in ((10, 12), (15, 10), (21, 10.6), (26, 12.4), (18, 13)):
-            a.solid(a.ellipse(x, y, 2.6, 2.3), GOLD, 2)
-        a.solid(a.ellipse(13, 13.6, 2, 2), CORAL, 2)
-        a.solid(a.ellipse(23.5, 13.6, 2, 2), TEAL, 2)
-    else:
-        a.solid(a.poly([(3, 15), (4, 7), (9, 3.4), (27, 3.4), (32, 7), (33, 15)], 1), wood, 5)
-    a.solid(a.box(3, 15, 30, 14, 1.5), wood, 4)
-    for x in (3, 15.6, 28.4):
-        a.solid(a.box(x, 15 if opened else 5, 4.6, 14 if opened else 24, 1), GOLD, 2)
-    a.solid(a.box(2.4, 14, 31.2, 3.6, 1), GOLD, 2)
-    a.solid(a.ellipse(18, 19.6, 3.4, 3.8), GOLD, 3)
-    a.flat(np.minimum(a.ellipse(18, 19, 1, 1), a.capsule(18, 19, 18, 21.4, 0.6)), '#3a1a1e')
-    a.outline()
-    return a.image()
-
-
 def boat():
     a = Art(74, 52, 1, (2, 2))
     wood = ramp('#3a1a2a #6b2d34 #a04a38 #cf7444 #f2a860')

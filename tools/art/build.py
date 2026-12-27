@@ -11,6 +11,7 @@ import divers
 import font
 import habitats
 import scenery
+import treasures
 from pixel import Art, BAYER, ramp, rgb
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'assets'
@@ -25,7 +26,7 @@ GLYPHS = font.glyphs()
 WATERS = {'0': '#9ad8c8 #2c7c8c', '1': '#7fe3c8 #2fa9a8', '2': '#8fe0d0 #2b9cab', '3': '#74d3d6 #238bb0', '4': '#68c2de #1f78ad',
           '5': '#5aaedc #1f66a4', '6': '#5a93d4 #2a4d98', '7': '#4f78c0 #26397f', '8': '#4a5cae #222a68',
           '9': '#40478f #1c1f54', '10': '#352a6c #0f0a2c',
-          '11': '#5a3a90 #1a0c3a', '12': '#2a4a86 #0a1030', 'P': '#ffd3c0 #d8688c', 'B': '#c8fff0 #45bcd0',
+          '11': '#5a3a90 #1a0c3a', '12': '#2a4a86 #0a1030', **dict.fromkeys(treasures.ALL, '#3c8c98 #1a2656'), 'B': '#c8fff0 #45bcd0',
           'K': '#9ac8ff #3050b8', 'O': '#ffd890 #d8703c'}
 PLATE = ramp('#5a3a3a #a8744a #e2b36c #f8e2ae #fffaea')
 # El marco mejora con el valor: bronce, plata y oro.
@@ -33,6 +34,7 @@ BRONZE = ramp('#4a2420 #84462c #b8703c #dc9c5c #f8cf98')
 SILVER = ramp('#2c3654 #56668c #8a9cc0 #bccbe2 #f2f8ff')
 GOLDEN = ramp('#6a3410 #b0701c #e6a92c #ffd95a #fff8c4')
 FRAME = PLATE
+ART = {**creatures.ALL, **treasures.ALL}
 SPECIAL_FRAME = ramp('#3a1440 #7a2a6a #c04a86 #f58aa0 #ffd6c8')
 
 
@@ -63,7 +65,14 @@ def water(a, d, colors):
         a.flat(np.abs(a.X * 1.0 - x0 * a.w / 64 + (a.Y - a.h) * 0.35 + 18 * a.w / 64) - w * a.w / 64 / 2, '#ffffff', clip=d, opacity=0.16)
 
 
+def badge(key):
+    """Lo que dice la placa: el número, los puntos de un tesoro o nada."""
+    return key if key.isdigit() else f'+{key[1:]}' if key in treasures.ALL else ''
+
+
 def metal(key):
+    if key in treasures.ALL:
+        return GOLDEN
     if not key.isdigit():
         return SPECIAL_FRAME
     return BRONZE if int(key) <= 4 else SILVER if int(key) <= 8 else GOLDEN
@@ -76,7 +85,7 @@ def frame(a, colors, r):
 
 def corners(a, key, colors):
     """Cantoneras remachadas; las cartas altas llevan una gema."""
-    gem = {'P': '#ffffff', 'B': '#7be3c2', 'K': '#86c9f2', 'O': '#ffb27d'}.get(key) or (
+    gem = {**dict.fromkeys(treasures.ALL, '#cf87e8'), 'B': '#7be3c2', 'K': '#86c9f2', 'O': '#ffb27d'}.get(key) or (
         '#ff5a6a' if int(key) >= 9 else '#7be3c2' if int(key) >= 5 else '#ffd980')
     for x, y in ((60, 4), (60, 84), (4, 84)):
         a.solid(a.ellipse(x, y, 4.6, 4.6), colors, 3)
@@ -96,8 +105,8 @@ def card(key, name, t):
     for i in range(6):
         by = (58 - (i * 17 + t * 14) % 50)
         a.flat(a.ellipse(9 + (i * 23) % 47, by + 6, 0.8 + i % 2 * 0.6, 0.8 + i % 2 * 0.6), '#e8ffff', clip=window, opacity=0.6)
-    s = Art(CARD_W, CARD_H, 1.12, (32 / 1.12 - 24, (39 + np.sin(t * 2 * np.pi) * 0.9) / 1.12 - 22))
-    creatures.ALL[key](s, t)
+    s = Art(CARD_W, CARD_H, 1.12, (32 / 1.12 - 24, ((44 if key in treasures.ALL else 39) + np.sin(t * 2 * np.pi) * 0.9) / 1.12 - 22))
+    ART[key](s, t)
     s.outline()
     if key == '10':  # mira a la derecha para que el número no tape su farol
         s.alpha, s.color = s.alpha[:, ::-1], s.color[:, ::-1]
@@ -106,32 +115,32 @@ def card(key, name, t):
     shade[3:, 2:] = s.alpha[:-3, :-2] > 0.5
     a._paint(shade * (window <= 0) * 0.34, np.broadcast_to(np.array([12.0, 6, 40]), a.color.shape))
     a._paint(s.alpha, s.color)
-    a.solid(a.box(5, 68, 54, 15, 1), ramp('#4a1440 #6a2460 #8a3476') if special else ramp('#1c1640 #2a2350 #3c3268'), 6, 0.3)
+    a.solid(a.box(5, 68, 54, 15, 1), ramp('#5a3410 #7c4c14 #a06a1e') if key in treasures.ALL else ramp('#4a1440 #6a2460 #8a3476') if special else ramp('#1c1640 #2a2350 #3c3268'), 6, 0.3)
     a.flat(a.box(5, 67, 54, 1), '#%02x%02x%02x' % tuple(int(v) for v in colors[3]))
     text(a, name, 32 - width(name) // 2, 73, '#1a1230')
     text(a, name, 32 - width(name) // 2, 72, '#fff4d6')
     corners(a, key, colors)
-    if not special:
-        n = width(key, 2)
+    if badge(key):
+        n = width(badge(key), 2)
         a.flat(a.box(3, 3, n + 9, 22, 4), '#1a1230')
         a.solid(a.box(3, 3, n + 8, 21, 4), colors, 3, 0.2)
         a.solid(a.box(5, 5, n + 4, 17, 2), PLATE[2:], 2, 0.2, bias=0.12)
-        text(a, key, 7, 7, '#3a1c38', 2)
+        text(a, badge(key), 7, 7, '#3a1c38', 2)
     return a.image()
 
 
 def mini(key):
-    special = not key.isdigit()
+    special = not badge(key)
     a = Art(MINI_W, MINI_H)
     frame(a, metal(key), 3)
     window = a.box(2, 2 if special else 12, 24, 34 if special else 24, 1)
     a.flat(window - 1, '#1a1230')
     water(a, window, WATERS[key])
     if not special:
-        a.flat(a.box(2, 2, 24, 9), '#fff0c8')
-        text(a, key, 3, 3, '#3a1c38')  # a la izquierda: se lee aunque la mano se solape
+        a.flat(a.box(2, 2, 24, 9), '#ffd95a' if key in treasures.ALL else '#fff0c8')
+        text(a, badge(key), 3, 3, '#3a1c38')  # a la izquierda: se lee aunque la mano se solape
     s = Art(MINI_W, MINI_H, 0.5, (4, 14 if special else 25))
-    creatures.ALL[key](s, 0.12)
+    ART[key](s, 0.12)
     s.outline()
     a._paint(s.alpha, s.color)
     return a.image()
@@ -198,7 +207,8 @@ def main():
     OUT.mkdir(exist_ok=True)
     icons = font.build(OUT / 'hondo.woff')
     names = {'0': 'Bota', '1': 'Estrella', '2': 'Cangrejo', '3': 'Pez globo', '4': 'Caballito', '5': 'Tortuga', '6': 'Medusa', '7': 'Manta',
-             '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', '11': 'Calamar', '12': 'Cachalote', 'P': 'Perla', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
+             '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', '11': 'Calamar', '12': 'Cachalote', 'T2': 'Doblón', 'T4': 'Ánfora', 'T6': 'Brújula', 'T8': 'Máscara',
+             'T10': 'Cofre', 'T20': 'Ídolo', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
     save(sheet([card(k, n, f / FRAMES) for k, n in names.items() for f in range(FRAMES)], FRAMES), 'cards.png')
     save(sheet([mini(k) for k in names], len(names)), 'minis.png')
     save(back(), 'back.png')
@@ -218,7 +228,7 @@ def main():
     loot = []
     for key in names:
         for f in range(FRAMES):
-            a = Art(LOOT_W, LOOT_H, 0.62, (2, 2)); creatures.ALL[key](a, f / FRAMES); a.outline(); loot.append(a.image())
+            a = Art(LOOT_W, LOOT_H, 0.62, (2, 2)); ART[key](a, f / FRAMES); a.outline(); loot.append(a.image())
     save(sheet(loot, FRAMES), 'loot.png')
     top, low = scenery.jaws()
     save(top, 'jaw-top.png'); save(low, 'jaw-low.png')
@@ -226,7 +236,7 @@ def main():
         save(scenery.lurker(scale), f'lurker-{i}.png')
 
     save(scenery.logo(), 'logo.png')
-    save(sheet([scenery.chest(False), scenery.chest(True)], 2), 'chest.png')
+    prize = Art(52, 46, 1, (2, 2)); treasures.crown(prize, 0.25); prize.outline(); save(prize.image(), 'crown.png')
     save(scenery.boat(), 'boat.png')
     Image.fromarray(np.clip(scenery.sea_back(), 0, 255).astype(np.uint8)).save(OUT / 'sea-back.png')
     save(scenery.sea_front(), 'sea-front.png')

@@ -2,8 +2,8 @@
  * Árbitro: lleva una partida en el tiempo. Mueve a la IA, vigila el reloj y aplica
  * cada decisión. Lo usa la partida local y, en línea, el teléfono del anfitrión.
  */
-import { decide } from '../core/bot.js';
-import { choose, createGame, diver, startRound } from '../core/engine.js';
+import { decide, decideTarget } from '../core/bot.js';
+import { choose, createGame, diver, pickTarget, startRound } from '../core/engine.js';
 import { randomSeed, seededRng } from '../core/rng.js';
 import { animationTime } from '../core/timing.js';
 
@@ -89,6 +89,10 @@ export class Referee {
         if (!choose(this.game, id, action.choice, this.rng)) return false;
         this.#beginStep();
         return true;
+      case 'target':
+        if (!pickTarget(this.game, id, action.target, this.rng)) return false;
+        this.#beginStep();
+        return true;
       case 'next':
         if (this.game.phase !== 'roundEnd' || this.ready.includes(id)) return false;
         this.ready.push(id);
@@ -115,7 +119,8 @@ export class Referee {
 
   /** Se acabó el tiempo: sube y conserva lo suyo; si aún no bajaba, baja. */
   #timeUp() {
-    const { turn, tick } = this.game;
+    const { turn, tick, aim } = this.game;
+    if (aim) return this.#aimFor(diver(this.game));
     if (!this.act(turn, { type: 'choose', choice: 'up', tick })) this.act(turn, { type: 'choose', choice: 'down', tick });
   }
 
@@ -139,8 +144,13 @@ export class Referee {
     this.#after(delay, () => {
       const player = diver(this.game);
       if (this.game.tick !== tick || !player || this.#isHuman(player)) return;
+      if (this.game.aim) return this.#aimFor(player);
       this.act(player.id, { type: 'choose', choice: decide(this.game, player, this.rng), tick });
     });
+  }
+
+  #aimFor(player) {
+    this.act(player.id, { type: 'target', target: decideTarget(this.game, player, this.rng), tick: this.game.tick });
   }
 
   #after(delay, run) {

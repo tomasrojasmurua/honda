@@ -19,10 +19,11 @@
  * @property {number} total Puntos asegurados en la partida.
  * @property {number[]} history Puntos de cada inmersión.
  * @property {number[]} creatures
- * @property {number} pearls
+ * @property {Card[]} treasures
  * @property {number} bubbles
  * @property {number} stolen Puntos robados con el pulpo, también en juego.
  * @property {number} dives Cartas sacadas en esta inmersión.
+ * @property {number} drag Cartas que un rival te obligó a sacar al empezar tu próxima inmersión.
  * @property {DiverStatus} status
  * @property {number} banked Puntos asegurados en esta inmersión.
  *
@@ -32,6 +33,7 @@
  * @property {number} round
  * @property {number} rounds
  * @property {string | null} turn Quién está buceando.
+ * @property {{card: Card, options: string[], left: number} | null} aim El buzo debe elegir a quién va la carta.
  * @property {Player[]} players
  * @property {Card[]} deck Secreto: solo lo tiene el anfitrión.
  * @property {Card[]} discard
@@ -39,8 +41,8 @@
  */
 
 import {
-  BUBBLE, CHEST_POINTS, CURRENT, CURRENT_CARDS, OCTOPUS, OCTOPUS_POINTS, PEARL, PEARL_POINTS, SEABED,
-  fullDeck, isCreature, multiplier,
+  BUBBLE, CURRENT, CURRENT_CARDS, OCTOPUS, OCTOPUS_POINTS, PRIZE_POINTS, SEABED, SPECIAL_COPIES, TREASURE_POINTS,
+  fullDeck, isCreature, isTreasure, multiplier,
 } from './cards.js';
 import { shuffle } from './rng.js';
 
@@ -49,8 +51,9 @@ export const MAX_PLAYERS = 6;
 
 /** Puntos en juego de un buzo (se pierden si repite). @param {Player} player */
 export function haul(player, mult = multiplier(player.creatures.length)) {
-  const base = player.creatures.reduce((sum, value) => sum + value, 0);
-  return (base + player.pearls * PEARL_POINTS) * mult + player.stolen;
+  const creatures = player.creatures.reduce((sum, value) => sum + value, 0);
+  const treasures = player.treasures.reduce((sum, card) => sum + TREASURE_POINTS[card], 0);
+  return creatures * mult + treasures + player.stolen;
 }
 
 export const findPlayer = (state, id) => state.players.find((player) => player.id === id);
@@ -58,7 +61,7 @@ export const diver = (state) => findPlayer(state, state.turn);
 
 /** Bolsa vacía con la que se espera cada inmersión. */
 export const emptyBag = () => ({
-  creatures: [], pearls: 0, bubbles: 0, stolen: 0, dives: 0, status: 'waiting', banked: 0,
+  creatures: [], treasures: [], bubbles: 0, stolen: 0, dives: 0, status: 'waiting', banked: 0,
 });
 
 /**
@@ -71,9 +74,9 @@ export function createGame({ seats, rounds }, rng) {
     throw new RangeError(`Se juega de ${MIN_PLAYERS} a ${MAX_PLAYERS}`);
   }
   const state = {
-    phase: 'choose', tick: 0, round: 0, rounds, turn: null,
+    phase: 'choose', tick: 0, round: 0, rounds, turn: null, aim: null,
     players: seats.map(({ id, name, avatar, bot = null }) => ({
-      id, name, avatar, bot, total: 0, history: [], ...emptyBag(),
+      id, name, avatar, bot, total: 0, history: [], drag: 0, ...emptyBag(),
     })),
     deck: shuffle(fullDeck(), rng), discard: [], events: [],
   };
@@ -100,7 +103,7 @@ export function startRound(state) {
 
 /** ¿Puede este jugador decidir ahora? Sin cartas solo se puede bajar. @param {Choice} choice */
 export function canChoose(state, id, choice) {
-  if (state.phase !== 'choose' || state.turn !== id) return false;
+  if (state.phase !== 'choose' || state.turn !== id || state.aim) return false;
   return choice === 'down' || (choice === 'up' && diver(state).dives > 0);
 }
 
@@ -111,7 +114,26 @@ export function choose(state, id, choice, rng) {
   state.tick += 1;
   state.events = [];
   if (choice === 'up') surface(state, player);
-  else plunge(state, player, rng);
+  else {
+    const cards = Math.max(1, player.drag);
+    if (player.drag) state.events.push({ type: 'dragged', id, cards });
+    player.drag = 0;
+    plunge(state, player, cards, rng);
+  }
+  if (player.status !== 'diving') nextTurn(state);
+  return true;
+}
+
+/** Elige a quién va la corriente o el pulpo, y sigue con las cartas que quedaran por sacar. */
+export function pickTarget(state, id, target, rng) {
+  const { aim } = state;
+  if (state.phase !== 'choose' || state.turn !== id || !aim?.options.includes(target)) return false;
+  const player = diver(state);
+  state.tick += 1;
+  state.events = [];
+  state.aim = null;
+  const forced = aim.card === CURRENT ? sendCurrent(state, player, findPlayer(state, target)) : robPlayer(state, player, findPlayer(state, target));
+  plunge(state, player, aim.left + forced, rng);
   if (player.status !== 'diving') nextTurn(state);
   return true;
 }
@@ -134,22 +156,48 @@ function draw(state, player, rng) {
   return state.deck.pop();
 }
 
-/** Saca una carta, y las que la corriente obligue a sacar después. */
-function plunge(state, player, rng) {
-  for (let left = 1; left > 0 && player.status === 'diving'; left--) {
+/** Saca `left` cartas seguidas. Se detiene si hay que elegir a quién va una de ellas. */
+function plunge(state, player, left, rng) {
+  let chained = 0;
+  while (left > 0 && player.status === 'diving') {
+    // Todas las cartas están en manos de alguien: no queda más que subir.
+    if (state.deck.length + state.discard.length === 0) return surface(state, player);
+    left -= 1;
     const card = draw(state, player, rng);
     player.dives += 1;
     state.events.push({ type: 'draw', id: player.id, card, depth: player.creatures.length, left: state.deck.length });
     if (isCreature(card)) meetCreature(state, player, card);
-    else if (card === PEARL) player.pearls += 1;
+    else if (isTreasure(card)) player.treasures.push(card);
     else if (card === BUBBLE) player.bubbles += 1;
-    else if (card === OCTOPUS) robLeader(state, player);
-    else if (card === CURRENT) {
-      state.discard.push(CURRENT);
-      state.events.push({ type: 'current', id: player.id });
-      left += CURRENT_CARDS;
+    else {
+      state.discard.push(card);
+      const options = targets(state, player, card);
+      if (options.length > 1) {
+        state.aim = { card, options: options.map((other) => other.id), left };
+        return;
+      }
+      if (card === OCTOPUS) robPlayer(state, player, options[0]);
+      // Una corriente rebarajada no puede encadenarse sin fin.
+      else if (chained++ < SPECIAL_COPIES[CURRENT]) left += sendCurrent(state, player, options[0]);
     }
   }
+}
+
+/** A quiénes puede ir una carta de acción. */
+function targets(state, player, card) {
+  const rivals = state.players.filter((other) => other !== player);
+  if (card === OCTOPUS) return rivals.filter((rival) => rival.total > 0);
+  // La corriente espera a su víctima: debe quedarle una inmersión y no tener otra pendiente.
+  const canWait = (rival) => !rival.drag && (rival.status === 'waiting' || state.round < state.rounds);
+  return [player, ...rivals.filter(canWait)];
+}
+
+/** Devuelve cuántas cartas debe sacar ahora el propio jugador. */
+function sendCurrent(state, player, target) {
+  state.events.push({ type: 'current', id: player.id, target: target.id });
+  if (target === player) return CURRENT_CARDS;
+  target.drag = CURRENT_CARDS;
+  return 0;
 }
 
 function meetCreature(state, player, value) {
@@ -184,28 +232,25 @@ function surface(state, player) {
   state.events.push({ type: 'safe', id: player.id, points: player.banked });
 }
 
-/** Pulpo: el rival con más puntos asegurados te entrega algunos, que quedan en juego. */
-function robLeader(state, player) {
-  state.discard.push(OCTOPUS);
-  const leader = state.players
-    .filter((rival) => rival !== player && rival.total > 0)
-    .sort((a, b) => b.total - a.total)[0];
-  const points = Math.min(OCTOPUS_POINTS, leader?.total ?? 0);
-  if (leader) {
-    leader.total -= points;
+/** Pulpo: la víctima entrega puntos asegurados, que quedan en juego para quien roba. */
+function robPlayer(state, player, target) {
+  const points = Math.min(OCTOPUS_POINTS, target?.total ?? 0);
+  if (target) {
+    target.total -= points;
     player.stolen += points;
   }
-  state.events.push({ type: 'octopus', id: player.id, target: leader?.id ?? null, points });
+  state.events.push({ type: 'octopus', id: player.id, target: target?.id ?? null, points });
+  return 0;
 }
 
-/** El cofre premia la mejor inmersión de la ronda, si no hay empate. */
+/** La corona premia la mejor inmersión de la ronda, si no hay empate. */
 function endRound(state) {
   const best = Math.max(...state.players.map((player) => player.banked));
   const winners = state.players.filter((player) => player.banked === best);
   if (best > 0 && winners.length === 1) {
-    winners[0].banked += CHEST_POINTS;
-    winners[0].total += CHEST_POINTS;
-    state.events.push({ type: 'chest', id: winners[0].id, points: CHEST_POINTS });
+    winners[0].banked += PRIZE_POINTS;
+    winners[0].total += PRIZE_POINTS;
+    state.events.push({ type: 'prize', id: winners[0].id, points: PRIZE_POINTS });
   }
   for (const player of state.players) player.history.push(player.banked);
   state.phase = state.round >= state.rounds ? 'gameEnd' : 'roundEnd';
@@ -227,7 +272,7 @@ export function ranking(state) {
 /** Cartas frente a un jugador. @param {Player} player @returns {Card[]} */
 const heldCards = (player) => [
   ...player.creatures,
-  ...Array(player.pearls).fill(PEARL),
+  ...player.treasures,
   ...Array(player.bubbles).fill(BUBBLE),
 ];
 

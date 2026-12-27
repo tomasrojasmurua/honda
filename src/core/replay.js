@@ -2,7 +2,7 @@
  * Reproduce los eventos de un paso sobre el estado anterior, uno a uno,
  * para que la mesa cambie al ritmo de la animación.
  */
-import { BUBBLE, CURRENT_CARDS, PEARL, isCreature } from './cards.js';
+import { BUBBLE, CURRENT_CARDS, isCreature, isTreasure } from './cards.js';
 import { emptyBag, findPlayer, haul } from './engine.js';
 
 /** Vacía las manos al empezar una ronda. */
@@ -21,10 +21,14 @@ export function applyEvent(state, event) {
       break;
     case 'draw':
       player.dives += 1;
-      if (event.card === PEARL) player.pearls += 1;
+      if (isTreasure(event.card)) player.treasures.push(event.card);
       else if (event.card === BUBBLE) player.bubbles += 1;
       else if (isCreature(event.card) && !player.creatures.includes(event.card)) player.creatures.push(event.card);
       break;
+    case 'current':
+      if (event.target !== event.id) findPlayer(state, event.target).drag = CURRENT_CARDS;
+      break;
+    case 'dragged': player.drag = 0; break;
     case 'octopus':
       if (event.target) findPlayer(state, event.target).total -= event.points;
       player.stolen += event.points;
@@ -36,7 +40,7 @@ export function applyEvent(state, event) {
       player.banked = haul(player);
       player.total += player.banked;
       break;
-    case 'chest':
+    case 'prize':
       player.banked += event.points;
       player.total += event.points;
       break;
@@ -53,9 +57,12 @@ export function describe(state, event, meId, nameOf) {
     case 'lost': return `¡${nameOf(event.card)} repetida!`;
     case 'safe': return mine ? '¡A salvo!' : `${who} se salva`;
     case 'seabed': return '¡Tocó fondo!';
-    case 'chest': return mine ? '¡Mejor inmersión: el cofre es tuyo!' : `Cofre para ${who}`;
+    case 'prize': return mine ? '¡Mejor inmersión: la corona es tuya!' : `Corona para ${who}`;
     case 'shuffle': return 'Mazo agotado: ¡a barajar!';
-    case 'current': return `¡Corriente! ${CURRENT_CARDS} cartas seguidas`;
+    case 'dragged': return `¡Arrastre! ${event.cards} cartas seguidas`;
+    case 'current':
+      if (event.target === event.id) return `¡Corriente! ${CURRENT_CARDS} cartas seguidas`;
+      return event.target === meId ? '¡Te mandaron la corriente!' : `Corriente para ${findPlayer(state, event.target).name}`;
     case 'octopus': {
       if (!event.target) return 'El pulpo no halló nada';
       const from = event.target === meId ? 'ti' : findPlayer(state, event.target).name;

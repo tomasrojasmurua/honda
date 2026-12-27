@@ -2,11 +2,10 @@
  * Cartas y constantes de reglas. Único lugar que hay que tocar para rebalancear.
  *
  * Una carta es un número 0–12 (criatura, su valor) o una letra (especial).
- * @typedef {number | 'P' | 'B' | 'K' | 'O'} Card
+ * @typedef {number | 'T2' | 'T4' | 'T6' | 'T8' | 'T10' | 'T20' | 'B' | 'K' | 'O'} Card
  */
 
 export const HIGHEST = 12;
-export const PEARL = 'P';
 export const BUBBLE = 'B';
 export const CURRENT = 'K';
 export const OCTOPUS = 'O';
@@ -14,15 +13,19 @@ export const OCTOPUS = 'O';
 /** Hay tantas copias como el número: doce 12, once 11… un solo 1, y un único 0. Lo valioso es lo que más se repite. */
 export const creatureCopies = (value) => Math.max(1, value);
 
-export const SPECIAL_COPIES = Object.freeze({ [PEARL]: 6, [BUBBLE]: 3, [CURRENT]: 3, [OCTOPUS]: 3 });
+/** Tesoros: suman aparte, sin multiplicarse. */
+export const TREASURE_POINTS = Object.freeze({ T2: 2, T4: 4, T6: 6, T8: 8, T10: 10, T20: 20 });
 
-export const PEARL_POINTS = 5;
+export const SPECIAL_COPIES = Object.freeze({
+  T2: 1, T4: 1, T6: 1, T8: 1, T10: 1, T20: 1, [BUBBLE]: 3, [CURRENT]: 3, [OCTOPUS]: 3,
+});
+
 /** Premio a la mejor inmersión de la ronda. */
-export const CHEST_POINTS = 10;
-/** Lo que el pulpo le quita al líder. */
+export const PRIZE_POINTS = 10;
+/** Lo que el pulpo le quita a su víctima. */
 export const OCTOPUS_POINTS = 10;
 /** Cartas seguidas que obliga a sacar la corriente. */
-export const CURRENT_CARDS = 2;
+export const CURRENT_CARDS = 3;
 
 /** Especies distintas con las que se toca fondo y se sube automáticamente. */
 export const SEABED = 8;
@@ -50,14 +53,21 @@ export const CARD_INFO = Object.freeze({
   10: { name: 'Pez farol', text: '10 puntos' },
   11: { name: 'Calamar', text: '11 puntos' },
   12: { name: 'Cachalote', text: '12 puntos' },
-  P: { name: 'Perla', text: `+${PEARL_POINTS} puntos` },
+  T2: { name: 'Doblón', text: '+2 puntos' },
+  T4: { name: 'Ánfora', text: '+4 puntos' },
+  T6: { name: 'Brújula', text: '+6 puntos' },
+  T8: { name: 'Máscara', text: '+8 puntos' },
+  T10: { name: 'Cofre', text: '+10 puntos' },
+  T20: { name: 'Ídolo', text: '+20 puntos' },
   B: { name: 'Burbuja', text: 'Perdona una repetida' },
-  K: { name: 'Corriente', text: `Te arrastra: ${CURRENT_CARDS} cartas seguidas` },
-  O: { name: 'Pulpo', text: `Roba ${OCTOPUS_POINTS} puntos al líder` },
+  K: { name: 'Corriente', text: `${CURRENT_CARDS} cartas seguidas: para ti o un rival` },
+  O: { name: 'Pulpo', text: `Roba ${OCTOPUS_POINTS} puntos a quien elijas` },
 });
 
 /** @param {Card} card */
 export const isCreature = (card) => typeof card === 'number';
+/** @param {Card} card */
+export const isTreasure = (card) => card in TREASURE_POINTS;
 
 /** Mazo completo, sin barajar. @returns {Card[]} */
 export function fullDeck() {

@@ -164,12 +164,18 @@ def trench(a):
         a.flat(a.ellipse(12 + i * 1.7, 11 - i * 1.7, .9, .9), '#e8ffff', opacity=.8)
 
 
-def treasure(a):
-    water(a, '#ffe0d0', '#c8587e'); rays(a, .25, '#fff6e0')
-    ridge(a, 46, '#d8748e', 2, 3)
-    for x, y in ((6, 56), (11, 58), (8, 53), (46, 56), (42, 58), (49, 53), (45, 52)):
-        a.solid(a.ellipse(x, y, 3, 2), GOLD, 2)
-    floor(a, 58, PINK, 5)
+def hoard(a):
+    """Bodega hundida: el oro queda siempre delante de la penumbra."""
+    water(a, '#3c8c98', '#1a2656'); rays(a, .2, '#ffe9a0', ((14, 8), (32, 11)))
+    plank = ramp('#1c1a3a #2c2a52 #40406c')
+    for x in (4, 50):
+        a.solid(a.capsule(x, -2, x + (4 if x < 9 else -4), 64, 3), plank, 3)
+    a.solid(a.capsule(-2, 7, 56, 4, 2.2), plank, 2)
+    rng = np.random.default_rng(11)
+    for _ in range(30):
+        x, y = rng.random() * W, 55 + rng.random() * 8 - abs(rng.random() - .5) * 2
+        a.solid(a.ellipse(x, y, 3, 1.9), GOLD, 1.8)
+    specks(a, 6, 14, '#ffe9a0', .7)
 
 
 def fizz(a):
@@ -199,7 +205,7 @@ def den(a):
 
 
 ALL = {'0': junk, '1': tidepool, '2': beach, '3': garden, '4': meadow, '5': lagoon, '6': drift, '7': sunwell, '8': cave, '9': wreck,
-       '10': vents, '11': ruins, '12': trench, 'P': treasure, 'B': fizz, 'K': whirl, 'O': den}
+       '10': vents, '11': ruins, '12': trench, **dict.fromkeys(('T2', 'T4', 'T6', 'T8', 'T10', 'T20'), hoard), 'B': fizz, 'K': whirl, 'O': den}
 ORIGIN = 5, 5
 
 

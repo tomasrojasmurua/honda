@@ -1,6 +1,6 @@
 /** Simula partidas de IA para vigilar el balance: `npm run balance`. */
-import { choose, createGame, diver, ranking, startRound } from '../src/core/engine.js';
-import { decide } from '../src/core/bot.js';
+import { choose, createGame, diver, pickTarget, ranking, startRound } from '../src/core/engine.js';
+import { decide, decideTarget } from '../src/core/bot.js';
 import { seededRng } from '../src/core/rng.js';
 
 const GAMES = 3000;
@@ -13,7 +13,8 @@ function play(levels, seed) {
   while (state.phase !== 'gameEnd') {
     if (state.phase === 'roundEnd') { startRound(state); continue; }
     const player = diver(state);
-    choose(state, player.id, decide(state, player, rng), rng);
+    if (state.aim) pickTarget(state, player.id, decideTarget(state, player, rng), rng);
+    else choose(state, player.id, decide(state, player, rng), rng);
     for (const event of state.events) if (event.type in count) count[event.type] += 1;
   }
   return { state, count };

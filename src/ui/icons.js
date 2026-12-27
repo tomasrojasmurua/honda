@@ -21,7 +21,7 @@ export const ICONS = Object.freeze({
   buzz: '\ue012',
   link: '\ue013',
   leave: '\ue014',
-  chest: '\ue015',
+  whirl: '\ue015',
   lost: '\ue016',
   wifi: '\ue017',
 });

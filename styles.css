@@ -94,16 +94,18 @@ input.code { min-height: calc(32 * var(--p)); }
 .switch[aria-checked=true] .knob { background-color: var(--sea); background-image: linear-gradient(var(--paper) 0 0); background-position-x: calc(12 * var(--p)); }
 
 /* Sprites */
-.avatar, .card, .mini, .chest, .back, .logo { image-rendering: pixelated; background-repeat: no-repeat; flex: none; }
+.avatar, .card, .mini, .crown, .back, .logo { image-rendering: pixelated; background-repeat: no-repeat; flex: none; }
 .avatar { width: calc(36 * var(--p)); height: calc(36 * var(--p)); background-image: url(assets/avatars.png); background-size: calc(216 * var(--p)) auto; background-position: calc(-36 * var(--i) * var(--p)) 0; }
 .card, .back { width: calc(64 * var(--p)); height: calc(88 * var(--p)); }
 .card { background-image: url(assets/cards.png); background-size: calc(256 * var(--p)) auto; background-position: 0 calc(-88 * var(--i) * var(--p)); animation: swim .8s steps(4) infinite; }
 @keyframes swim { to { background-position-x: calc(-256 * var(--p)); } }
 .back { background-image: url(assets/back.png); background-size: 100%; }
-.mini { width: calc(28 * var(--p)); height: calc(38 * var(--p)); background-image: url(assets/minis.png); background-size: calc(476 * var(--p)) auto; background-position: calc(-28 * var(--i) * var(--p)) 0; }
-.chest { width: calc(40 * var(--p)); height: calc(34 * var(--p)); background-image: url(assets/chest.png); background-size: calc(80 * var(--p)) auto; }
-.chest.open { background-position-x: calc(-40 * var(--p)); }
-.chest.big { z-index: 1; animation: bounce .5s steps(8); }
+.mini { width: calc(28 * var(--p)); height: calc(38 * var(--p)); background-image: url(assets/minis.png); background-size: calc(616 * var(--p)) auto; background-position: calc(-28 * var(--i) * var(--p)) 0; }
+.crown { width: calc(52 * var(--p)); height: calc(46 * var(--p)); background-image: url(assets/crown.png); background-size: 100%; }
+.show .crown { z-index: 1; animation: bounce .5s steps(8); }
+.target { display: flex; align-items: center; gap: calc(6 * var(--p)); height: calc(28 * var(--p)); padding-right: calc(7 * var(--p)); background: var(--panel-lo); box-shadow: 0 0 0 var(--p) var(--brass); overflow: hidden; margin: 0 var(--p); }
+.target .avatar { align-self: flex-start; } .target span { flex: 1; text-align: left; } .target b { color: var(--brass-hi); }
+.target:active { background: var(--sea); }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: calc(6 * var(--p)); flex: none; }
 h2 { text-align: center; text-shadow: 0 var(--p) var(--ink), 0 calc(2 * var(--p)) var(--ink); }

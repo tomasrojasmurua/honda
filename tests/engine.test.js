@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide } from '../src/core/bot.js';
+import { decide, decideTarget } from '../src/core/bot.js';
 import { fullDeck, multiplier } from '../src/core/cards.js';
 import {
-  cardsLeft, choose, createGame, diver, findPlayer, haul, publicState, ranking, restoreGame, risk, startRound, turnOrder, unseenCards,
+  cardsLeft, choose, createGame, diver, findPlayer, haul, pickTarget, publicState, ranking, restoreGame, risk, startRound, turnOrder, unseenCards,
 } from '../src/core/engine.js';
 import { applyEvent, clearTable } from '../src/core/replay.js';
 import { seededRng } from '../src/core/rng.js';
@@ -28,6 +28,8 @@ test('hay tantas copias como el número, y un solo 0', () => {
   for (let value = 1; value <= 12; value++) assert.equal(deck.filter((card) => card === value).length, value);
   assert.equal(deck.filter((card) => card === 0).length, 1);
   assert.equal(deck.length, 79 + 15);
+  for (const card of ['T2', 'T4', 'T6', 'T8', 'T10', 'T20']) assert.equal(deck.filter((other) => other === card).length, 1);
+  for (const card of ['B', 'K', 'O']) assert.equal(deck.filter((other) => other === card).length, 3);
   assert.deepEqual([3, 4, 5, 6, 7, 8].map(multiplier), [1, 2, 2, 3, 3, 4]);
 });
 
@@ -69,31 +71,62 @@ test('repetir pierde todo; la burbuja salva una vez', () => {
   assert.equal(get(state, 'a').total, 0);
 });
 
-test('perlas y multiplicador; llegar a 4 especies avisa', () => {
-  const state = table([1, 'P', 2, 3, 4]);
-  for (let i = 0; i < 5; i++) down(state);
+test('los tesoros suman aparte sin multiplicarse; 4 especies avisan', () => {
+  const state = table([1, 'T10', 2, 3, 'T20', 4]);
+  for (let i = 0; i < 6; i++) down(state);
   assert.deepEqual(types(state), ['draw', 'tier']);
   up(state);
-  assert.equal(get(state, 'a').banked, 30);
+  assert.equal(get(state, 'a').banked, (1 + 2 + 3 + 4) * 2 + 10 + 20);
 });
 
-test('la corriente obliga a sacar dos cartas y se corta al perder', () => {
-  const state = table(['K', 5, 6]);
+test('corriente para uno mismo: tres cartas seguidas, y se corta al perder', () => {
+  const state = table(['K', 5, 6, 7]);
   down(state);
-  assert.deepEqual(types(state), ['draw', 'current', 'draw', 'draw']);
-  assert.deepEqual(get(state, 'a').creatures, [5, 6]);
-  const doomed = table(['K', 5, 6], { creatures: [5] });
+  assert.deepEqual(state.aim, { card: 'K', options: ['a', 'b', 'c'], left: 0 });
+  assert.ok(!choose(state, 'a', 'down', rng), 'primero hay que elegir');
+  assert.ok(!pickTarget(state, 'b', 'a', rng), 'elige quien bucea');
+  assert.ok(pickTarget(state, 'a', 'a', rng));
+  assert.deepEqual(types(state), ['current', 'draw', 'draw', 'draw']);
+  const doomed = table(['K', 5, 6, 7], { creatures: [5] });
   down(doomed);
-  assert.deepEqual(types(doomed), ['draw', 'current', 'draw', 'lost', 'turn']);
+  pickTarget(doomed, 'a', 'a', rng);
+  assert.deepEqual(types(doomed), ['current', 'draw', 'lost', 'turn']);
 });
 
-test('el pulpo quita puntos al líder y quedan en juego', () => {
-  const state = table(['O', 7]);
+test('corriente para un rival: su próxima inmersión parte con tres cartas', () => {
+  const state = table(['K', 9, 1, 2, 3]);
+  down(state);
+  assert.ok(pickTarget(state, 'a', 'b', rng));
+  assert.equal(get(state, 'b').drag, 3);
+  down(state); up(state);
+  down(state);
+  assert.deepEqual(types(state), ['dragged', 'draw', 'draw', 'draw']);
+  assert.equal(get(state, 'b').drag, 0);
+});
+
+test('la corriente no va a quien ya tiene una ni a quien no volverá a bucear', () => {
+  const state = table(['K'], {});
+  state.round = state.rounds;
+  get(state, 'b').drag = 3;
+  get(state, 'c').status = 'safe';
+  state.deck = [7, 6, 5, 'K'];
+  down(state);
+  assert.equal(state.aim, null);
+  assert.deepEqual(get(state, 'a').creatures, [5, 6, 7]);
+});
+
+test('una corriente en medio de otra conserva las cartas pendientes', () => {
+  const state = table(['K', 5, 'O', 6, 7]);
   get(state, 'b').total = 30;
   get(state, 'c').total = 4;
   down(state);
-  assert.equal(get(state, 'b').total, 20);
-  assert.equal(haul(get(state, 'a')), 10);
+  pickTarget(state, 'a', 'a', rng);
+  assert.deepEqual(state.aim, { card: 'O', options: ['b', 'c'], left: 1 });
+  assert.ok(!pickTarget(state, 'a', 'a', rng), 'el pulpo no te roba a ti');
+  pickTarget(state, 'a', 'c', rng);
+  assert.deepEqual(types(state), ['octopus', 'draw']);
+  assert.equal(get(state, 'c').total, 0);
+  assert.equal(haul(get(state, 'a')), 5 + 6 + 4);
 });
 
 test('ocho especies tocan fondo y suben solas con ×4', () => {
@@ -103,13 +136,13 @@ test('ocho especies tocan fondo y suben solas con ×4', () => {
   assert.equal(get(state, 'a').banked, 36 * 4);
 });
 
-test('el cofre es de la mejor inmersión, salvo empate', () => {
+test('la corona es de la mejor inmersión, salvo empate', () => {
   const state = table([9, 4, 2]);
   for (let i = 0; i < 3; i++) { down(state); up(state); }
   assert.equal(get(state, 'a').total, 19);
   const tied = table([9, 9, 2]);
   for (let i = 0; i < 3; i++) { down(tied); up(tied); }
-  assert.ok(!types(tied).includes('chest'));
+  assert.ok(!types(tied).includes('prize'));
 });
 
 test('un solo mazo: baja de una ronda a otra y se baraja solo al agotarse', () => {
@@ -126,6 +159,22 @@ test('un solo mazo: baja de una ronda a otra y se baraja solo al agotarse', () =
   assert.equal(state.deck.length, 2, 'las cartas en mano no vuelven al mazo');
 });
 
+test('si todas las cartas están en mano, el buzo sube a salvo', () => {
+  const state = table([]);
+  state.discard = [];
+  down(state);
+  assert.deepEqual(types(state), ['safe', 'turn']);
+});
+
+test('una corriente que se rebaraja a sí misma no se encadena sin fin', () => {
+  const state = table(['K']);
+  state.discard = [];
+  state.round = state.rounds;
+  for (const id of ['b', 'c']) get(state, id).status = 'safe';
+  down(state);
+  assert.ok(state.events.length < 40);
+});
+
 test('el azar es parejo: cada carta sale según sus copias, para cualquier asiento', () => {
   const seen = { a: {}, b: {} };
   const games = 30_000;
@@ -133,8 +182,10 @@ test('el azar es parejo: cada carta sale según sus copias, para cualquier asien
   for (let i = 0; i < games; i++) {
     const state = createGame({ seats: ids.map((id) => ({ id, name: id, avatar: 0 })), rounds: 3 }, random);
     for (const id of ['a', 'b']) {
-      const [card] = (assert.ok(choose(state, id, 'down', random)), state.events.map((event) => event.card));
+      assert.ok(choose(state, id, 'down', random));
+      const { card } = state.events.find((event) => event.type === 'draw');
       seen[id][card] = (seen[id][card] ?? 0) + 1;
+      if (state.aim) pickTarget(state, id, state.aim.options.at(-1), random);
       if (state.turn === id) choose(state, id, 'up', random);
     }
   }
@@ -157,7 +208,8 @@ function simulate(seed, each = () => {}) {
     if (state.phase === 'roundEnd') { startRound(state); each(state); continue; }
     if (guard % 5 === 0) state = restoreGame(JSON.parse(JSON.stringify(publicState(state))), random);
     const player = diver(state);
-    assert.ok(choose(state, player.id, decide(state, player, random), random));
+    assert.ok(state.aim ? pickTarget(state, player.id, decideTarget(state, player, random), random)
+      : choose(state, player.id, decide(state, player, random), random));
     each(state);
   }
   return state;
@@ -180,8 +232,8 @@ test('1.000 partidas de IA: las cartas siempre cuadran y todas terminan', () => 
 });
 
 test('la repetición animada llega siempre al mismo estado que el motor', () => {
-  const view = (state) => state.players.map(({ creatures, pearls, bubbles, stolen, dives, status, banked, total }) => (
-    { creatures, pearls, bubbles, stolen, dives, status, banked, total }));
+  const view = (state) => state.players.map(({ creatures, treasures, drag, bubbles, stolen, dives, status, banked, total }) => (
+    { creatures, treasures, drag, bubbles, stolen, dives, status, banked, total }));
   for (let seed = 1; seed <= 300; seed++) {
     let shown = null;
     simulate(seed, (state) => {

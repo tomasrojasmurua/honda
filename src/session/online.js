@@ -99,7 +99,7 @@ export class OnlineSession extends EventTarget {
     const full = { ...action, tick: action.tick ?? game.tick };
     if (this.isHost) return void this.#referee?.act(this.meId, full);
     // Solo la decisión se reenvía hasta que llegue; una pausa no debe pisarla.
-    if (full.type === 'choose') this.#pending = { action: full, at: Date.now() };
+    if (full.type === 'choose' || full.type === 'target') this.#pending = { action: full, at: Date.now() };
     this.#channel.send({ type: 'act', from: this.meId, action: full });
   }
 

@@ -1,6 +1,6 @@
 /** La mesa: un buzo a la vez, los demás miran. Anima cada paso y recoge la decisión. */
 import { buzz, heartbeat, play, setDepth } from '../../audio/synth.js';
-import { BUBBLE, CARD_INFO, CURRENT, CURRENT_CARDS, OCTOPUS, PEARL, PEARL_POINTS, SEABED, TIERS, isCreature, multiplier } from '../../core/cards.js';
+import { BUBBLE, CARD_INFO, CURRENT, CURRENT_CARDS, OCTOPUS, OCTOPUS_POINTS, SEABED, TIERS, TREASURE_POINTS, isCreature, isTreasure, multiplier } from '../../core/cards.js';
 import { Backlog } from '../../core/backlog.js';
 import { cardsLeft, findPlayer, haul } from '../../core/engine.js';
 import { applyEvent, clearTable, describe } from '../../core/replay.js';
@@ -18,6 +18,8 @@ import { roundSummary, showResults } from './results.js';
 const QUESTIONS = ['¿Una más?', '¿Te la juegas?', '¿Bajas otra vez?', '¿Subes con lo tuyo?', '¿Hasta dónde llegas?'];
 /** Si se acumulan más pasos que estos, se salta al presente. */
 const MAX_BEHIND = 12;
+/** El ídolo merece su propia fanfarria. */
+const BEST_TREASURE = 'T20';
 const REPLY_TIME = 5000;
 
 export function showTable(session) {
@@ -26,7 +28,7 @@ export function showTable(session) {
 
 /** Mano completa, ordenada para leerla de un vistazo. */
 const handOf = (player) => [...player.creatures].sort((a, b) => a - b)
-  .concat(Array(player.pearls).fill(PEARL), Array(player.bubbles).fill(BUBBLE));
+  .concat(player.treasures, Array(player.bubbles).fill(BUBBLE));
 
 class Table {
   #session;
@@ -42,6 +44,7 @@ class Table {
   #heartLevel = 0;
   #closeSummary = null;
   #closePause = null;
+  #closeAim = null;
   #timerTick = -1;
 
   constructor(session) {
@@ -170,7 +173,7 @@ class Table {
     total.textContent = player.total;
     chip.textContent = { waiting: '…', lost: '0', safe: `+${player.banked}`, diving: `+${haul(player)}` }[player.status];
     const away = !player.bot && this.#session.view.members.some((member) => member.id === player.id && !member.online);
-    const symbol = away ? 'wifi' : { safe: 'up', lost: 'lost', diving: 'down' }[player.status];
+    const symbol = away ? 'wifi' : player.drag ? 'whirl' : { safe: 'up', lost: 'lost', diving: 'down' }[player.status];
     mark.replaceChildren(...(symbol ? [icon(symbol)] : []));
     el.setAttribute('aria-label', `${player.name}: ${player.total} en total, ${chip.textContent} en esta ronda`);
   }
@@ -218,17 +221,18 @@ class Table {
     const player = this.#active;
     const mine = this.#myTurn && player.status === 'diving';
     const canAct = mine && !this.#busy && Date.now() > this.#sentUntil && !this.#backlog.size && game.phase === 'choose' && game.tick === this.#shown.tick;
+    this.#renderAim(canAct && game.aim);
     this.actions.hidden = !mine;
     this.audience.hidden = mine || !player;
     this.dock.classList.toggle('mine', mine);
     if (!player) return;
 
     const dry = player.dives === 0;
-    for (const control of [this.up, this.down]) control.disabled = !canAct;
+    for (const control of [this.up, this.down]) control.disabled = !canAct || !!game.aim;
     this.up.disabled ||= dry;
     if (!this.#busy) { // mientras se revela una carta, nada debe delatarla
       this.up.querySelector('small').textContent = dry ? '–' : `+${haul(player)}`;
-      this.down.querySelector('small').textContent = dry ? '¡Al agua!' : 'Una más';
+      this.down.querySelector('small').textContent = player.drag ? `${player.drag} seguidas` : dry ? '¡Al agua!' : 'Una más';
     }
     this.question.textContent = this.#forced > 0 ? `Corriente: ${this.#forced === 1 ? 'queda 1 carta' : `quedan ${this.#forced} cartas`}`
       : !mine ? this.#watchText(player) : this.#busy ? '' : this.#ask(player);
@@ -240,6 +244,8 @@ class Table {
 
   /** La gran pregunta. Si falta una especie para multiplicar más, tienta con eso. */
   #ask(player) {
+    if (this.#session.view.game.aim) return 'Elige a quién';
+    if (player.drag) return `¡Corriente! Bajas ${player.drag} de una`;
     if (player.dives === 0) return '¿Listo para bajar?';
     const next = TIERS.find((tier) => tier.from === player.creatures.length + 1);
     if (next) return `Una distinta más y vale ×${next.mult}`;
@@ -249,6 +255,7 @@ class Table {
   #watchText(player) {
     if (player.status === 'safe') return player.id === this.#session.meId ? '¡Estás a salvo!' : `${player.name} está a salvo`;
     if (player.status === 'lost') return player.id === this.#session.meId ? 'Se lo tragó el fondo' : `${player.name} lo perdió todo`;
+    if (!this.#busy && this.#session.view.game.aim) return `${player.name} elige a quién…`;
     return this.#busy ? `Turno de ${player.name}` : `${player.name} lo está pensando…`;
   }
 
@@ -256,6 +263,38 @@ class Table {
     if (level === this.#heartLevel) return;
     this.#heartLevel = level;
     heartbeat(level);
+  }
+
+  /** Ventana para elegir a quién va la corriente o el pulpo. */
+  #renderAim(aim) {
+    if (!aim) return this.#closeAim?.();
+    if (this.#closeAim) return;
+    const steal = aim.card === OCTOPUS;
+    const choice = (id) => {
+      const player = findPlayer(this.#shown, id);
+      const me = id === this.#session.meId;
+      return h('button.target', { type: 'button', onclick: () => this.#sendTo(id) },
+        avatar(player.avatar), h('span', {}, me ? 'Yo, ahora' : player.name), h('b', {}, me ? `${CURRENT_CARDS} cartas` : `${player.total}`));
+    };
+    const close = app.modal(steal ? '¿A quién le robas?' : '¿Para quién?', h('div.stack', {},
+      h('p', {}, steal ? `Te llevas hasta ${OCTOPUS_POINTS} puntos suyos` : `${CURRENT_CARDS} cartas seguidas: tú ahora, o un rival en su próximo turno`),
+      ...aim.options.map(choice)), { dismissible: false, onclose: () => { this.#closeAim = null; } });
+    this.#closeAim = close;
+    buzz([20, 40, 20]);
+  }
+
+  #sendTo(target) {
+    play('tap');
+    this.#sent();
+    this.#session.act({ type: 'target', target });
+    this.#closeAim?.();
+  }
+
+  /** Espera la respuesta; si no llega, vuelve a ofrecer la decisión. */
+  #sent() {
+    this.#sentUntil = Date.now() + REPLY_TIME;
+    setTimeout(() => { if (!this.#closed && !this.#busy) this.#renderActions(); }, REPLY_TIME + 50);
+    buzz(14);
   }
 
   /** El reloj corre desde que terminan las animaciones, igual que en el anfitrión. */
@@ -272,9 +311,7 @@ class Table {
   }
 
   #decide(choice) {
-    this.#sentUntil = Date.now() + REPLY_TIME;
-    setTimeout(() => { if (!this.#closed && !this.#busy) this.#renderActions(); }, REPLY_TIME + 50);
-    buzz(14);
+    this.#sent();
     this.#beat(0);
     this.#session.act({ type: 'choose', choice });
     if (!this.#closed && !this.#busy) this.#renderActions();
@@ -346,6 +383,8 @@ class Table {
   }
 
   async #animate(next) {
+    this.#forced = this.#shown.aim?.left ?? 0;
+    this.#closeAim?.();
     if (next.round !== this.#shown.round) clearTable(this.#shown, next.round);
     this.#beat(0);
     for (let i = 0; i < next.events.length; i++) {
@@ -360,7 +399,8 @@ class Table {
     const rate = this.#rate(player);
     applyEvent(this.#shown, event);
     if (event.type === 'draw') this.#forced = Math.max(0, this.#forced - 1);
-    if (event.type === 'current') this.#forced += CURRENT_CARDS;
+    if (event.type === 'current' && event.target === event.id) this.#forced += CURRENT_CARDS;
+    if (event.type === 'dragged') this.#forced = event.cards;
     if (event.type === 'draw') return this.#playDraw(event, following, player, rate);
 
     const mine = event.id === this.#session.meId;
@@ -388,6 +428,7 @@ class Table {
         this.#renderDeck(event.left);
         pulse(this.pile, 'riffle');
         break;
+      case 'dragged':
       case 'current':
         say('bad');
         app.scene.streaks();
@@ -404,17 +445,17 @@ class Table {
         say('good');
         app.scene.burst(40);
         break;
-      case 'chest':
+      case 'prize':
         say('good');
         play('chest');
-        this.stageBox.replaceChildren(h('div.rays'), h('div.chest.open.big'));
+        this.stageBox.replaceChildren(h('div.rays'), h('div.crown'));
         this.stageBox.dataset.tone = 'good';
         app.fx.coins(...Object.values(app.locate(this.stageBox)), 40, this.#purseSpot());
         break;
     }
     this.#render();
     await wait(time);
-    if (event.type === 'chest') this.reveal.clear();
+    if (event.type === 'prize') this.reveal.clear();
   }
 
   /** Dónde caen las monedas: el contador de puntos. */
@@ -436,10 +477,10 @@ class Table {
   async #playDraw({ card, depth, left }, following, player, rate) {
     const bust = following?.type === 'lost', saved = following?.type === 'saved';
     const boosts = following?.type === 'tier' || following?.type === 'seabed';
-    const outcome = bust ? 'bust' : saved ? 'saved' : isCreature(card) ? 'good' : 'special';
+    const outcome = bust ? 'bust' : saved ? 'saved' : isCreature(card) || isTreasure(card) ? 'good' : 'special';
     const mult = multiplier(player.creatures.length - (boosts ? 1 : 0));
-    const label = { [PEARL]: `+${PEARL_POINTS}`, [BUBBLE]: 'Escudo', [CURRENT]: '¡Oh no!', [OCTOPUS]: '¡Pulpo!' }[card]
-      ?? (saved ? '¡Uf!' : `+${card}`);
+    const label = { [BUBBLE]: 'Escudo', [CURRENT]: '¡Corriente!', [OCTOPUS]: '¡Pulpo!' }[card]
+      ?? (saved ? '¡Uf!' : `+${TREASURE_POINTS[card] ?? card}`);
     this.banner.hidden = true;
     this.el.classList.add('tense');
     this.#renderActions();
@@ -454,7 +495,8 @@ class Table {
         app.scene.setLoot(this.#loot());
         this.#renderDock(boosts ? haul(player, mult) : undefined);
         if (player.id !== this.#session.meId) this.#renderRival(player);
-        if (card !== CURRENT && !isCreature(card)) this.#say(CARD_INFO[card].text);
+        if (card === BEST_TREASURE) { play('tier'); app.shake(1); }
+        if (card === BUBBLE) this.#say(CARD_INFO[card].text, 'good');
       },
     });
   }

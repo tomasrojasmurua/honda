@@ -302,22 +302,6 @@ def whale(a, t):
         a.flat(a.ellipse(x, y, q, q), '#e8ffff')
 
 
-def pearl(a, t):
-    a.solid(a.poly([(24, 27), (5, 20), (6, 9), (14, 3.6), (24, 2), (34, 3.6), (42, 9), (43, 20)], 1.4), PINK, 8)
-    for x in (9, 14, 19, 24, 29, 34, 39):
-        a.flat(a.capsule(24 + (x - 24) * 0.25, 24, x, 5.5 + abs(x - 24) * 0.33, 0.45), '#c94a9c')
-    a.solid(a.ellipse(24, 25, 17, 6.4), MAROON, 5, bias=-0.1)
-    a.solid(a.poly([(4, 24), (12, 28.4), (24, 30), (36, 28.4), (44, 24), (39, 35), (30, 40), (18, 40), (9, 35)], 1.2), PINK, 7)
-    for x in (12, 18, 24, 30, 36):
-        a.flat(a.capsule(24 + (x - 24) * 0.7, 38, x, 30 - abs(x - 24) * 0.1, 0.45), '#c94a9c')
-    a.solid(a.ellipse(24, 21.5, 8, 8), ramp('#8a86b8 #b3b4dc #d6dcf2 #eef4ff #ffffff'), 8)
-    a.flat(a.ellipse(20.8, 18, 1.9, 1.5), '#ffffff')
-    a.flat(a.curve([(27, 27), (29.6, 25), (30.6, 22)], 0.6), '#ffd6e8')
-    k = [(0, 0), (1, 1.6), (0, 2.6), (1, 1)][int(t * 4) % 4]
-    for x, y, q in ((35, 12, k[1]), (12, 13, 2.4 - k[1] * 0.8), (31, 6, 1.2)):
-        a.flat(np.minimum(a.capsule(x - q, y, x + q, y, 0.45), a.capsule(x, y - q, x, y + q, 0.45)), '#ffffff')
-
-
 def bubble(a, t):
     s = sin(t) * 0.7
     def ball(cx, cy, rx, ry):
@@ -375,4 +359,4 @@ def octopus(a, t):
 
 
 ALL = {'0': boot, '1': star, '2': crab, '3': puffer, '4': seahorse, '5': turtle, '6': jelly, '7': manta, '8': moray,
-       '9': shark, '10': angler, '11': squid, '12': whale, 'P': pearl, 'B': bubble, 'K': current, 'O': octopus}
+       '9': shark, '10': angler, '11': squid, '12': whale, 'B': bubble, 'K': current, 'O': octopus}

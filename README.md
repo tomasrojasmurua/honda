@@ -11,18 +11,18 @@ Juego de cartas pixel art para celular, de 2 a 6 jugadores. Baja, captura criatu
 2. En tu turno: **bajar** (sacar una carta) o **subir** (asegurar tus puntos).
 3. Si sale una criatura que ya tienes, pierdes todo lo de esa inmersión.
 4. Con 4 especies distintas tus puntos valen ×2; con 6, ×3; con 8 tocas fondo: ×4 y subes solo.
-5. La mejor inmersión de la ronda gana el cofre (+10).
+5. La mejor inmersión de la ronda gana la corona (+10).
 6. Gana quien suma más al final de las rondas.
 
 | Especial | Efecto |
 | --- | --- |
-| Perla | +5 puntos (también se multiplican) |
+| Tesoros | Doblón +2, Ánfora +4, Brújula +6, Máscara +8, Cofre +10 e Ídolo +20; suman aparte, sin multiplicarse |
 | Burbuja | Perdona una repetida |
-| Corriente | Te arrastra: dos cartas seguidas |
-| Pulpo | Roba 10 puntos al líder; quedan en juego hasta que subas |
+| Corriente | 3 cartas seguidas: para ti ahora, o para un rival al empezar su próxima inmersión |
+| Pulpo | Roba 10 puntos a quien elijas; quedan en juego hasta que subas |
 
 Hay tantas copias como el número: doce 12, once 11… un solo 1, y un único 0 (la Bota, que no suma pero cuenta como distinta).
-Además, 6 perlas, 3 burbujas, 3 corrientes y 3 pulpos: 94 cartas.
+Además, 6 tesoros distintos, 3 burbujas, 3 corrientes y 3 pulpos: 94 cartas.
 Es un solo mazo para toda la partida: solo se baraja de nuevo cuando se acaba.
 
 ## Publicar en GitHub Pages
