@@ -1,5 +1,6 @@
 /** Marco de la aplicación: escala de píxel, pantallas, ventanas y avisos. */
 import { unlock } from '../audio/synth.js';
+import { Effects } from '../gfx/fx.js';
 import { Scene } from '../gfx/scene.js';
 import { h, iconButton, pulse } from './dom.js';
 
@@ -15,7 +16,8 @@ class App {
     this.stage = this.root.querySelector('main');
     this.layer = this.root.querySelector('.modals');
     this.toastBox = this.root.querySelector('.toast');
-    this.scene = await Scene.create(this.root.querySelector('canvas'));
+    [this.scene, this.fx] = await Promise.all([
+      Scene.create(this.root.querySelector('.ocean')), Effects.create(this.root.querySelector('.fx'))]);
     this.#fit();
     addEventListener('resize', () => this.#fit());
     addEventListener('pointerdown', unlock, { passive: true });
@@ -28,12 +30,31 @@ class App {
     const ratio = devicePixelRatio || 1;
     const real = Math.max(1, Math.floor(Math.min((innerWidth * ratio) / MIN_W, (innerHeight * ratio) / MIN_H)));
     const unit = real / ratio;
-    document.documentElement.style.setProperty('--p', `${unit}px`);
+    const roomy = innerHeight / unit >= 370;
+    const style = document.documentElement.style;
+    style.setProperty('--p', `${unit}px`);
+    // Escala del primer plano (la carta que se revela), también en píxeles enteros.
+    style.setProperty('--big', `${Math.floor(real * (roomy ? 2 : 1.5)) / ratio}px`);
+    this.unit = unit;
     const width = Math.min(Math.ceil(innerWidth / unit), MAX_W);
     const height = Math.ceil(innerHeight / unit);
     this.root.style.width = innerWidth / unit <= MAX_W ? '100%' : `${width * unit}px`;
     this.scene.resize(width, height);
+    this.fx.resize(width, height);
     this.#screen?.onresize?.();
+  }
+
+  /** Centro de un elemento en píxeles de arte. */
+  locate(element) {
+    const box = element.getBoundingClientRect(), frame = this.root.getBoundingClientRect();
+    return { x: (box.left + box.width / 2 - frame.left) / this.unit, y: (box.top + box.height / 2 - frame.top) / this.unit };
+  }
+
+  /** Sacude toda la pantalla. */
+  shake(force = 1) {
+    if (!force) return;
+    this.stage.style.setProperty('--force', force);
+    pulse(this.stage, 'quake');
   }
 
   /** El botón «atrás» del teléfono navega dentro del juego. */

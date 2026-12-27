@@ -1,7 +1,7 @@
 /** Preferencias y perfil guardados en este teléfono. Funciona aunque no haya almacenamiento. */
 const KEY = 'hondo';
 const DEFAULTS = Object.freeze({
-  name: '', avatar: 0, music: true, sound: true, buzz: true, risk: true,
+  name: '', avatar: 0, music: true, sound: true, buzz: true,
   seenRules: false, rivals: 3, level: 'normal', rounds: 5, best: 0, wins: 0,
 });
 

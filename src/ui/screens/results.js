@@ -20,10 +20,10 @@ export function roundSummary(session, game) {
   function update() {
     footer.replaceChildren(sent
       ? h('p.status', {}, 'Esperando a los demás…')
-      : button('Siguiente inmersión', next, { kind: 'main', icon: 'down' }));
+      : button('Siguiente ronda', next, { kind: 'main', icon: 'down' }));
   }
   update();
-  const close = app.modal(`Inmersión ${game.round}/${game.rounds}`, h('div.stack', {},
+  const close = app.modal(`Ronda ${game.round}/${game.rounds}`, h('div.stack', {},
     h('ol.scores', {}, ...ranking(game).map(scoreRow(session.meId))), footer), { dismissible: false });
   return Object.assign(close, { update });
 }
@@ -36,6 +36,7 @@ export function showResults(session, game) {
   const record = mine.player.total > store.best;
   save({ best: Math.max(store.best, mine.player.total), wins: store.wins + (won ? 1 : 0) });
   play(won ? 'win' : 'safe');
+  if (won) setTimeout(() => app.fx.sparks(98, 90, 120, undefined, 320), 250);
 
   const podium = [table[1], table[0], table[2]].filter(Boolean).map(({ player, place }) =>
     h(`div.step.p${place}`, {}, place === 1 && icon('crown'), avatar(player.avatar), h('span', {}, player.name), h('b', {}, player.total)));
@@ -57,8 +58,7 @@ export function showResults(session, game) {
   };
   paint();
 
-  app.scene.setDepth(null);
-  app.scene.setDiver('hidden');
+  app.scene.rest();
   session.addEventListener('change', onchange);
   app.show({
     element: h('div.screen.results', {},

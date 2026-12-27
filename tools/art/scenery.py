@@ -251,3 +251,78 @@ def sea_front():
         a.glow(x + 9, y - 6, 6, '#cf87e8' if i % 2 else '#7dffd8', 0.6)
     a.alpha = np.where(a.alpha > 0.5, 1, a.alpha)
     return a.image()
+
+
+HIDE = ramp('#04020c #0b0618 #150c2c #241648 #3a2468 #5a3c8c')
+TOOTH = ramp('#6a5a78 #a89a9c #dccfb4 #fbf3d8 #ffffff')
+JAW_W, JAW_TOP, JAW_LOW = 240, 170, 120
+
+
+def _teeth(a, line, up, seed):
+    """Hilera de colmillos a lo largo de la encía."""
+    rng = np.random.default_rng(seed)
+    x = 4
+    while x < JAW_W - 4:
+        width = 9 + rng.random() * 7
+        length = (20 + rng.random() * 16) * (1.25 if 60 < x < 180 else 0.9)
+        y = line(x + width / 2)
+        tip = (x + width / 2 + (rng.random() - .5) * 5, y + (-length if up else length))
+        a.solid(a.poly([(x, y + (3 if up else -3)), (x + width, y + (3 if up else -3)), tip], 0.5), TOOTH, 5)
+        x += width + 1.5
+
+
+def leviathan_top(a):
+    gum = lambda x: 118 + 16 * np.sin(np.clip(x / JAW_W, 0, 1) * np.pi)
+    _teeth(a, gum, False, 5)
+    edge = 118 + 16 * np.sin(np.clip(a.X / JAW_W, 0, 1) * np.pi)
+    crown = 14 + ((a.X - 120) / 120) ** 2 * 34 + np.sin(a.X * .16) * 2
+    head = np.maximum(a.Y - edge, crown - a.Y)
+    a.solid(head, HIDE, 40, 0.7)
+    for i in range(9):  # crestas
+        x = 24 + i * 24
+        a.solid(a.poly([(x - 9, 40 + abs(x - 120) * .16), (x, 2 + abs(x - 120) * .3), (x + 9, 40 + abs(x - 120) * .16)], 1), HIDE, 6)
+    a.solid(np.abs(a.Y - edge + 5) - 4, ramp('#2a0a24 #54143c #8c2450'), 4, clip=head)
+    for side in (-1, 1):
+        cx = 120 + side * 56
+        a.solid(a.ellipse(cx, 66, 34, 21, side * 0.3), HIDE[:3], 6)
+        a.glow(cx, 66, 40, '#ff5a3a', 0.8)
+        eye = a.ellipse(cx, 67, 22, 11, side * 0.36)
+        a.solid(eye, ramp('#a81c1c #f0502a #ffb03a #fff0a0'), 9)
+        a.flat(a.ellipse(cx - side * 3, 67, 2.6, 10), '#14040c', clip=eye)
+        a.flat(a.ellipse(cx - side * 9, 62, 2.4, 1.8), '#ffffff')
+        a.solid(a.capsule(cx - side * 27, 66, cx + side * 26, 40, 6, 9), HIDE, 7, bias=0.06)
+        a.flat(a.ellipse(120 + side * 13, 98, 4.6, 2.6, side * 0.5), '#04020c')
+    for x, y, q in ((38, 98, 3), (54, 108, 2), (92, 86, 2.4), (150, 90, 2), (188, 104, 3), (206, 94, 2), (120, 46, 3), (104, 34, 2), (138, 32, 2)):
+        a.flat(a.ellipse(x, y, q, q * .8), '#5a3c8c')
+
+
+def leviathan_low(a):
+    gum = lambda x: 44 + 16 * np.sin(np.clip(x / JAW_W, 0, 1) * np.pi)
+    _teeth(a, gum, True, 9)
+    edge = 44 + 16 * np.sin(np.clip(a.X / JAW_W, 0, 1) * np.pi)
+    a.solid(edge - a.Y, HIDE, 40, 0.7)
+    a.solid(np.abs(a.Y - edge - 5) - 4, ramp('#2a0a24 #54143c #8c2450'), 4, clip=edge - a.Y)
+    for x, y, q in ((40, 74, 3), (70, 84, 2), (110, 92, 3), (150, 82, 2), (190, 78, 3)):
+        a.flat(a.ellipse(x, y, q, q * .8), '#5a3c8c')
+
+
+def jaws():
+    top = Art(JAW_W, JAW_TOP); leviathan_top(top)
+    low = Art(JAW_W, JAW_LOW); leviathan_low(low)
+    return top.image(), low.image()
+
+
+def lurker(scale):
+    """El mismo monstruo, lejano: una sombra con ojos."""
+    w, h = int(JAW_W * scale), int(210 * scale)
+    a = Art(w, h, scale)
+    a.flat(a.ellipse(120, 118, 100, 88), '#04020c')
+    low = Art(w, h, scale, (0, 118)); leviathan_low(low)
+    low.alpha *= np.hypot((low.X - 120) / 112, (low.Y - 10) / 84) < 1
+    top = Art(w, h, scale); leviathan_top(top)
+    top.alpha *= np.hypot((top.X - 120) / 116, (top.Y - 96) / 96) < 1
+    for part, dim in ((low, .5), (top, .62)):
+        hot = part.color[..., 0] > 150
+        tone = np.where(hot[..., None] & (part.Y < 95)[..., None], part.color, part.color * dim + np.array([8, 10, 34]) * (1 - dim))
+        a._paint(part.alpha, tone)
+    return a.image()

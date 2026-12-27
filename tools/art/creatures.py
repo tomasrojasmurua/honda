@@ -235,6 +235,42 @@ def angler(a, t):
     a.flat(a.ellipse(lx - 0.4, ly - 0.5, 1.5, 1.5), '#ffffff')
 
 
+def squid(a, t):
+    s = sin(t) * 1.4
+    for i, (x, y, bend, phase) in enumerate(((44, 40, -5, 0), (46, 31, 4, .2), (38, 43, -6, .4), (45, 35.5, 3, .6), (30, 43, -5, .8), (41, 41, -7, .1))):
+        w = sin(t, phase) * 1.8
+        mid = ((27 + x) / 2 + bend * 0.3, (28 + y) / 2 + bend * 0.4 + w)
+        a.solid(a.curve([(26, 27), mid, (x, y + w), (x + 2, y - 3 + w)], 2.5, 0.8), PINK, 2.2, bias=-0.12 + i * 0.03)
+    a.solid(a.poly([(3, 9 + s * .5), (13, 1.5), (19, 6), (8, 19), (1, 18 - s * .5)], 0.8), PURPLE, 4)
+    a.solid(a.capsule(9, 9, 24, 24.5, 5.2, 7.6), PINK, 7)
+    a.solid(a.ellipse(27, 27.5, 6.6, 6), PINK, 5)
+    for x, y, q in ((11, 7.4, 1.2), (15, 9.4, 1.6), (14, 15, 1.1), (19, 13.6, 1.3), (20, 19.6, 1.4), (24.4, 17.4, 1.1)):
+        a.flat(a.ellipse(x, y, q, q * 0.85), '#a8307e')
+    a.eye(23.4, 28.8, 3, (0.5, 0.4), iris='#101428', white='#ffe48f')
+    a.eye(31, 23.6, 2.4, (0.4, 0.4), iris='#101428', white='#ffe48f')
+    a.flat(a.curve([(8.6, 5.4), (13, 8.4), (17, 12.4)], 0.6), '#ffe2ea')
+
+
+def whale(a, t):
+    s = sin(t) * 1.6
+    a.solid(a.poly([(37, 24), (43, 13 + s), (47.4, 8 + s), (46.6, 16 + s), (47.6, 22 + s), (41, 20 + s), (39, 28)], 0.7), SLATE, 3, bias=-0.1)
+    body = a.poly([(2, 11), (6, 6.4), (18, 5), (29, 8), (37, 16), (42, 21), (40, 27), (31, 32), (18, 33.6), (7, 31), (2.4, 26)], 1.4)
+    a.solid(body, SLATE, 11, bias=-0.07)
+    a.solid(a.capsule(20, 34, 5, 31.2, 2.8, 1.8), CREAM, 3)
+    a.flat(a.curve([(3, 28.4), (11, 29.6), (21, 31)], 0.7), '#1a2140')
+    for x in (6, 9, 12, 15, 18):
+        a.flat(a.poly([(x - .9, 31.4), (x + .9, 31.6), (x, 28.4)]), '#ffffff')
+    a.solid(a.poly([(23, 29), (30, 30), (30, 39 - s * .5), (25, 38 - s * .4)], 0.8), SLATE, 3, bias=-0.16)
+    a.eye(20.4, 24, 2, (-0.4, 0.1))
+    a.flat(a.capsule(17.6, 20.8, 23, 20.6, 0.7), '#303f66')
+    for p, q in (((6, 12), (12, 15)), ((9, 9.4), (13.4, 11.4)), ((7, 18), (10, 22)), ((27, 14), (32, 18))):
+        a.flat(a.capsule(*p, *q, 0.5), '#aac3da', clip=body)
+    for k in range(3):
+        a.flat(a.curve([(28 + k * 3, 21 + k), (30 + k * 3, 24 + k * .4), (29 + k * 3, 27)], 0.4), '#303f66', clip=body)
+    for x, y, q in ((7, 1.4 - s * .3, 1.3), (11, -0.4 + s * .3, 0.9)):
+        a.flat(a.ellipse(x, y, q, q), '#e8ffff')
+
+
 def pearl(a, t):
     a.solid(a.poly([(24, 27), (5, 20), (6, 9), (14, 3.6), (24, 2), (34, 3.6), (42, 9), (43, 20)], 1.4), PINK, 8)
     for x in (9, 14, 19, 24, 29, 34, 39):
@@ -308,4 +344,4 @@ def octopus(a, t):
 
 
 ALL = {'1': star, '2': crab, '3': puffer, '4': seahorse, '5': turtle, '6': jelly, '7': manta, '8': moray,
-       '9': shark, '10': angler, 'P': pearl, 'B': bubble, 'K': current, 'O': octopus}
+       '9': shark, '10': angler, '11': squid, '12': whale, 'P': pearl, 'B': bubble, 'K': current, 'O': octopus}

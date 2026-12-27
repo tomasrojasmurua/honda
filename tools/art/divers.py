@@ -1,6 +1,6 @@
 """Buzos: seis animales con casco de bronce. Cabeza (avatar) y cuerpo completo nadando."""
 import numpy as np
-from creatures import CREAM, GOLD, SLATE, sin
+from creatures import CREAM, GOLD, SLATE, TEAL, sin
 from pixel import ramp
 
 BRASS = ramp('#4a2320 #85451f #bd7a2a #e6ac45 #ffd980 #fff5cf')
@@ -92,21 +92,69 @@ def avatar(a, index):
     helmet(a, kind, suit, fur, 16, 15, 0.98)
 
 
-def swimmer(a, index, t):
-    """Buzo descendiendo, 48×48."""
+def rotated(a, angle, cx, cy):
+    """Gira el sistema de coordenadas del lienzo alrededor de (cx, cy). Devuelve cómo deshacerlo."""
+    before = a.X, a.Y
+    c, s = np.cos(angle), np.sin(angle)
+    x, y = a.X - cx, a.Y - cy
+    a.X, a.Y = cx + x * c + y * s, cy - x * s + y * c
+    return before
+
+
+POSES = [('swim', 8), ('dash', 4), ('rise', 4), ('hurt', 8)]
+CENTER = 24, 23
+
+
+def swimmer(a, index, pose, t):
+    """Buzo completo. swim: desciende; dash: se lanza; rise: sube; hurt: da vueltas sin control."""
     kind, suit, fur = CREW[index]
     s = sin(t)
-    a.solid(a.capsule(30, 24, 38, 16, 4.6), SLATE, 5, bias=-0.1)
-    a.solid(a.capsule(29, 25, 37, 17, 1.2), GOLD, 1.4, clip=a.X - 60)
+    angle = {'swim': 0.05 * s, 'dash': -0.42, 'rise': 2.05, 'hurt': t * 2 * np.pi}[pose]
+    kick_size = {'swim': 3.4, 'dash': 4.6, 'rise': 4.6, 'hurt': 7}[pose]
+    straight = rotated(a, angle, *CENTER)
+
+    for x, y in ((37.6, 15), (33.6, 11.4)):  # dos tanques con válvula y franjas
+        a.solid(a.capsule(x - 8, y + 8.4, x, y, 3.9), TEAL, 4, bias=-0.08)
+        a.solid(a.capsule(x + .4, y - .4, x + 2.4, y - 2.4, 1.5), BRASS, 1.6)
+        a.flat(a.capsule(x - 6.4, y + 3.6, x - 2.6, y + 7.4, 0.8), '#ffd980', clip=a.capsule(x - 8, y + 8.4, x, y, 3.9))
     for side, phase in ((1, 0), (-1, 0.5)):
-        kick = sin(t, phase) * 3.4
-        a.solid(a.curve([(31, 21 + side * 2), (36, 14 + kick * 0.5 + side * 2.6), (41, 9 + kick + side * 3)], 3.4, 2.4), suit, 3.4,
-                bias=-0.12 if side > 0 else 0)
-        a.solid(a.poly([(39, 8 + kick + side * 3), (43, 11 + kick + side * 3), (48, 3 + kick * 1.4 + side * 3),
-                        (43, -1 + kick * 1.4 + side * 3)], 0.6), GOLD, 3)
-    a.solid(a.capsule(24, 27, 32, 20, 6.8, 5.6), suit, 6)
-    a.flat(a.capsule(26, 17.6, 33.4, 26.2, 0.9), '#ffd980', clip=a.capsule(24, 27, 32, 20, 6.8, 5.6))
-    a.solid(a.curve([(25, 29), (22, 38 + s), (14, 42 + s * 1.4)], 3, 2.3), suit, 3)
-    a.solid(a.ellipse(12.6, 42.4 + s * 1.4, 2.8, 2.6), CREAM, 2.6)
-    helmet(a, kind, suit, fur, 16.5, 26.5, 0.86)
-    a.solid(a.capsule(9.5, 45 + s * 1.4, 5, 47 + s * 1.4, 1.9), RUBBER, 2)
+        kick = sin(t * (2 if pose == 'hurt' else 1), phase) * kick_size
+        shade = -0.12 if side > 0 else 0
+        a.solid(a.curve([(31, 21 + side * 2), (37, 15 + kick * 0.4 + side * 2.8), (42, 9 + kick + side * 3.2)], 3.6, 2.4), suit, 3.4, bias=shade)
+        a.solid(a.capsule(36.4, 15.6 + kick * .4 + side * 2.8, 37.4, 14.6 + kick * .4 + side * 2.8, 3), RUBBER, 2.4, bias=shade)
+        fin = [(40, 8 + kick + side * 3), (44, 11.4 + kick + side * 3), (51, 2 + kick * 1.5 + side * 3), (45, -3 + kick * 1.5 + side * 3)]
+        a.solid(a.poly(fin, 0.7), GOLD, 3, bias=shade)
+        a.flat(a.capsule(43, 8 + kick + side * 3, 47.6, 0.6 + kick * 1.45 + side * 3, 0.5), '#93511f')
+    torso = a.capsule(24, 27, 32, 20, 7, 5.8)
+    a.solid(torso, suit, 6)
+    a.flat(a.capsule(26, 17.4, 33.6, 26.4, 1.1), '#33263f', clip=torso)
+    a.solid(a.ellipse(30.6, 23, 1.8, 1.8), GOLD, 1.6)
+    a.flat(a.capsule(21, 21.4, 29, 30, 0.8), '#ffd980', clip=torso)
+    # Manguera de aire: del tanque al casco.
+    a.solid(a.curve([(38, 12), (31, 6), (20, 10), (16, 16)], 1.5, 1.3), RUBBER, 1.6, bias=0.1)
+
+    if pose == 'hurt':
+        hand = (10, 40 + s * 3)
+    elif pose == 'rise':
+        hand = (6, 36)
+    else:
+        hand = (13, 42.4 + s * 1.4)
+    a.solid(a.curve([(25, 29), ((25 + hand[0]) / 2 + 2, (29 + hand[1]) / 2 + 3), hand], 3.1, 2.4), suit, 3)
+    a.solid(a.ellipse(*hand, 2.9, 2.7), CREAM, 2.6)
+    if pose != 'hurt':  # la linterna se pierde con el ataque
+        a.solid(a.capsule(hand[0] - 3, hand[1] + 2.4, hand[0] - 7, hand[1] + 4.6, 1.9, 2.5), BRASS, 2)
+        a.flat(a.ellipse(hand[0] - 7.6, hand[1] + 5, 1.6, 1.6), '#ffffff')
+
+    # El casco gira de lugar, pero la cara queda derecha (salvo al dar vueltas).
+    hx, hy = 16.5, 26.5
+    if pose != 'hurt':
+        a.X, a.Y = straight
+        c, n = np.cos(angle), np.sin(angle)
+        dx, dy = hx - CENTER[0], hy - CENTER[1]
+        hx, hy = CENTER[0] + dx * c - dy * n, CENTER[1] + dx * n + dy * c
+    helmet(a, kind, suit, fur, hx, hy, 0.86)
+    if pose == 'hurt':
+        for path in ([(12, 21), (15, 25), (13.4, 28), (17, 32)], [(15, 25), (20, 24), (22, 27)]):
+            for p, q in zip(path, path[1:]):
+                a.flat(a.capsule(*p, *q, 0.5), '#ffffff')
+    a.X, a.Y = straight

@@ -1,31 +1,40 @@
-/** La mesa: muestra la partida, anima cada paso y recoge las decisiones. */
-import { play, buzz, setDepth } from '../../audio/synth.js';
-import { BUBBLE, PEARL, SEABED, isCreature, multiplier } from '../../core/cards.js';
-import { findPlayer, haul, risk } from '../../core/engine.js';
+/** La mesa: un buzo a la vez, los demás miran. Anima cada paso y recoge la decisión. */
+import { buzz, heartbeat, play, setDepth } from '../../audio/synth.js';
+import { BUBBLE, CARD_INFO, CURRENT, OCTOPUS, PEARL, PEARL_POINTS, SEABED, TIERS, isCreature, multiplier } from '../../core/cards.js';
+import { findPlayer, haul } from '../../core/engine.js';
 import { applyEvent, clearTable, describe } from '../../core/replay.js';
-import { DURATION, OWN_DRAW, SETTLE } from '../../core/timing.js';
+import { DURATION, SETTLE, rateOf } from '../../core/timing.js';
+import { Effects } from '../../gfx/fx.js';
 import { EMOTES } from '../../session/online.js';
-import { store } from '../../store.js';
 import { app } from '../app.js';
 import { confirm, rules, settings } from '../dialogs.js';
-import { avatar, bigCard, button, cardName, fill, h, icon, iconButton, miniCard, pulse, wait } from '../dom.js';
+import { avatar, bigCard, button, cardName, fill, h, icon, iconButton, miniCard, pulse, rollNumber, wait } from '../dom.js';
+import { Reveal } from '../reveal.js';
 import { showHome } from './home.js';
 import { leaveRoom, showLobby } from './lobby.js';
 import { roundSummary, showResults } from './results.js';
 
-const SOUND = { saved: 'bubble', current: 'current', octopus: 'octopus', seabed: 'chest', chest: 'chest' };
+const QUESTIONS = ['¿Una más?', '¿Te la juegas?', '¿Bajas otra vez?', '¿Subes con lo tuyo?', '¿Hasta dónde llegas?'];
+/** Si se acumulan más pasos que estos, se salta al presente. */
+const MAX_BEHIND = 12;
 
 export function showTable(session) {
   new Table(session).open();
 }
 
+/** Mano completa, ordenada para leerla de un vistazo. */
+const handOf = (player) => [...player.creatures].sort((a, b) => a - b)
+  .concat(Array(player.pearls).fill(PEARL), Array(player.bubbles).fill(BUBBLE));
+
 class Table {
   #session;
   /** Lo que se ve ahora: va unos instantes detrás del estado real mientras anima. */
   #shown;
+  #queue = [];
   #busy = false;
   #closed = false;
-  #choice = null;
+  #sent = false;
+  #heartLevel = 0;
   #closeSummary = null;
   #closePause = null;
   #timerTick = -1;
@@ -33,29 +42,25 @@ class Table {
   constructor(session) {
     this.#session = session;
     this.#shown = structuredClone(session.view.game);
-    const { round, step } = this.#shown;
-    this.#fresh = round === 1 && step === 1;
     this.#build();
   }
-
-  #fresh;
 
   open() {
     this.#session.addEventListener('change', this.#onChange);
     this.#session.addEventListener('emote', this.#onEmote);
     this.#session.addEventListener('rejected', this.#onRejected);
     document.addEventListener('visibilitychange', this.#onHidden);
-    app.show({ element: this.el, onback: () => this.#menu(), onclose: () => this.#close() });
-    if (this.#fresh) {
-      clearTable(this.#shown, 0); // para animar también el primer reparto
-      this.#shown.tick = -1;
-    }
+    app.show({ element: this.el, onback: () => this.#menu(), onclose: () => this.#close(), onresize: () => this.#aimScene() });
+    this.#aimScene();
+    if (this.#shown.tick === 1) this.#rewind();
+    else if (this.#active) app.scene.place(this.#active.avatar, this.#active.dives, this.#loot());
     this.#render();
     this.#onChange();
   }
 
   #close() {
     this.#closed = true;
+    heartbeat(0);
     this.#session.removeEventListener('change', this.#onChange);
     this.#session.removeEventListener('emote', this.#onEmote);
     this.#session.removeEventListener('rejected', this.#onRejected);
@@ -63,7 +68,30 @@ class Table {
     setDepth(0);
   }
 
+  /** Vuelve al instante previo al primer turno, para animarlo. */
+  #rewind() {
+    clearTable(this.#shown, this.#shown.round);
+    this.#shown.tick = 0;
+  }
+
   get #me() { return findPlayer(this.#shown, this.#session.meId); }
+  /** Quien bucea ahora en pantalla. */
+  get #active() { return findPlayer(this.#shown, this.#shown.turn); }
+  get #myTurn() { return this.#shown.turn === this.#session.meId; }
+
+  #rate(player) {
+    return rateOf(player, this.#session.view.skipping || this.#queue.length > 3);
+  }
+
+  #loot() {
+    return this.#active?.creatures.map((value) => value - 1) ?? [];
+  }
+
+  #aimScene() {
+    const { x, y } = app.locate(this.arena);
+    const frame = app.root.getBoundingClientRect();
+    app.scene.focus((x + 8) * app.unit / frame.width, y * app.unit / frame.height);
+  }
 
   // --- Estructura fija ---
   #build() {
@@ -72,25 +100,33 @@ class Table {
     this.timer = h('div.timer', { hidden: true }, h('i'));
     this.cells = new Map(this.#shown.players.filter(({ id }) => id !== meId).map((player) => [player.id, this.#cell(player)]));
     this.rail = h('ol.rail', { ariaHidden: 'true' }, ...Array.from({ length: SEABED }, (_, i) => {
-      const depth = i + 1;
-      const boost = multiplier(depth) !== multiplier(depth - 1);
-      return h(`li${boost ? '.tier' : ''}`, {}, boost && h('b', {}, `×${multiplier(depth)}`), h('span'));
+      const boost = multiplier(i + 1) !== multiplier(i);
+      return h(`li${boost ? '.boost' : ''}`, {}, boost && h('b', {}, `×${multiplier(i + 1)}`));
     }));
-    this.slot = h('div.slot');
+    this.stageBox = h('div.show');
+    this.reveal = new Reveal(this.stageBox);
     this.banner = h('div.banner', { role: 'status', hidden: true });
-    this.points = h('div.points');
+    this.arena = h('div.arena', {}, this.rail, this.stageBox, this.banner);
+
+    this.value = h('strong', {}, '0');
+    this.label = h('span');
+    this.mult = h('b.mult');
+    this.purse = h('span.total');
+    this.points = h('div.points', {}, this.value, this.label, this.mult, this.purse);
     this.hand = h('div.hand');
-    this.sonar = iconButton('sonar', 'Sonar: ver tu próxima carta', () => this.#useSonar());
+    this.question = h('p.question');
+    this.sonar = iconButton('sonar', 'Sonar: ver tu próxima carta', () => this.#session.act({ type: 'sonar' }));
     this.up = button('Subir', () => this.#decide('up'), { kind: 'coral', icon: 'up', note: ' ' });
     this.down = button('Bajar', () => this.#decide('down'), { kind: 'main', icon: 'down', note: ' ' });
     this.actions = h('div.actions', {}, this.sonar, this.up, this.down);
-    this.message = h('p.message', { hidden: true });
+    this.audience = h('div.actions', {},
+      ...(online ? [0, 1].map((i) => button(EMOTES[i], () => this.#session.emote(i))) : [button('Saltar', () => this.#session.skip(), { icon: 'play' })]));
+    this.dock = h('section.dock.panel', {}, h('div.bulbs'), this.timer, this.points, this.hand, this.question, this.actions, this.audience);
     this.el = h('div.screen.table', {},
       h('header.top', {}, iconButton('pause', 'Pausa', () => this.#menu()), this.title,
         online ? iconButton('chat', 'Reaccionar', () => this.#emotes()) : iconButton('help', 'Reglas', () => this.#menu(true))),
       h('div.rivals', {}, ...[...this.cells.values()].map((cell) => cell.el)),
-      h('div.arena', {}, this.rail, this.slot, this.banner),
-      h('section.dock.panel', {}, this.timer, this.points, this.hand, this.actions, this.message));
+      this.arena, this.dock);
   }
 
   #cell(player) {
@@ -103,91 +139,118 @@ class Table {
   // --- Pintado ---
   #render() {
     const { round, rounds, players } = this.#shown;
-    const me = this.#me;
-    this.title.textContent = `Inmersión ${Math.max(1, round)}/${rounds}`;
-    for (const player of players) if (player !== me) this.#renderRival(player);
-    this.#renderRail();
-    this.#renderHand(me);
+    this.title.textContent = `Ronda ${round}/${rounds}`;
+    for (const player of players) if (player.id !== this.#session.meId) this.#renderRival(player);
+    this.#renderDock();
     this.#renderActions();
-    const depth = me.creatures.length;
-    app.scene.setDepth(round === 0 ? null : depth);
-    app.scene.setDiver(round === 0 ? 'hidden' : me.status, me.avatar);
-    setDepth(depth / SEABED);
   }
 
   #renderRival(player) {
     const { el, total, chip, mark } = this.cells.get(player.id);
-    const live = findPlayer(this.#session.view.game, player.id);
     el.dataset.status = player.status;
     total.textContent = player.total;
-    chip.textContent = player.status === 'lost' ? '0' : `+${player.status === 'safe' ? player.banked : haul(player)}`;
+    chip.textContent = { waiting: '…', lost: '0', safe: `+${player.banked}`, diving: `+${haul(player)}` }[player.status];
     const away = !player.bot && this.#session.view.members.some((member) => member.id === player.id && !member.online);
-    const symbol = away ? 'wifi' : player.status === 'safe' ? 'up' : player.status === 'lost' ? 'lost'
-      : player.next !== null ? 'sonar' : !this.#busy && live?.choice ? 'check' : null;
+    const symbol = away ? 'wifi' : { safe: 'up', lost: 'lost', diving: 'down' }[player.status];
     mark.replaceChildren(...(symbol ? [icon(symbol)] : []));
-    el.setAttribute('aria-label', `${player.name}: ${total.textContent} en total, ${chip.textContent} en juego`);
+    el.setAttribute('aria-label', `${player.name}: ${player.total} en total, ${chip.textContent} en esta ronda`);
   }
 
-  #renderRail() {
-    const me = this.#me;
-    [...this.rail.children].forEach((item, i) => {
-      item.classList.toggle('reached', me.creatures.length > i);
-      const here = this.#shown.players.filter((player) => player.status === 'diving' && player.creatures.length === i + 1);
-      item.lastChild.replaceChildren(...here.map((player) => h(player === me ? 'i.me' : 'i', { style: { '--c': `var(--suit-${player.avatar})` } })));
-    });
-  }
+  /** Mano y puntos de quien bucea. `value` permite mostrar los puntos antes de multiplicar. */
+  #renderDock(value) {
+    const player = this.#active;
+    if (!player) return;
+    const species = player.creatures.length;
+    this.#setValue(value ?? (player.status === 'safe' ? player.banked : player.status === 'lost' ? 0 : haul(player)));
+    this.label.textContent = { diving: 'en juego', safe: 'a salvo', lost: 'perdido' }[player.status];
+    this.points.dataset.status = player.status;
+    this.mult.hidden = multiplier(species) < 2 || value !== undefined;
+    this.mult.textContent = `×${multiplier(species)}`;
+    this.purse.textContent = this.#myTurn ? `Total ${player.total}` : `Tú ${this.#me.total}`;
+    this.dock.dataset.heat = player.status !== 'diving' ? 0 : species >= 6 ? 3 : species >= 4 ? 2 : species >= 2 ? 1 : 0;
 
-  #renderHand(me) {
-    const count = me.creatures.length;
-    const mult = multiplier(count);
-    const label = { diving: 'en juego', safe: 'a salvo', lost: 'perdidos' }[me.status];
-    const value = me.status === 'safe' ? me.banked : haul(me);
-    this.points.dataset.status = me.status;
-    fill(this.points,
-      h('strong', {}, value), h('span', {}, label), mult > 1 && h('b.mult', {}, `×${mult}`),
-      h('span.total', {}, `Total ${me.total}`));
-    const cards = [...me.creatures].sort((a, b) => a - b)
-      .concat(Array(me.pearls).fill(PEARL), Array(me.bubbles).fill(BUBBLE));
-    this.hand.classList.toggle('lost', me.status === 'lost');
+    const cards = handOf(player);
+    this.hand.classList.toggle('lost', player.status === 'lost');
     this.hand.style.setProperty('--n', cards.length);
-    this.hand.replaceChildren(...cards.map((card) => Object.assign(miniCard(card), { title: cardName(card) })));
+    const before = [...this.hand.children].map((card) => card.dataset.card).join();
+    if (before !== cards.join()) {
+      this.hand.replaceChildren(...cards.map((card) => {
+        const el = miniCard(card);
+        el.dataset.card = card;
+        el.title = cardName(card);
+        return el;
+      }));
+    }
+    [...this.rail.children].forEach((item, i) => item.classList.toggle('reached', species > i));
+    setDepth(Math.min(1, player.dives / 9));
+  }
+
+  #setValue(to) {
+    const from = Number(this.value.textContent);
+    if (from === to) return;
+    const time = Math.min(900, 260 + Math.abs(to - from) * 14) * this.#rate(this.#active);
+    let steps = 0;
+    rollNumber(this.value, to, time, () => { if (to > from && steps++ % 2 === 0) play('coin'); });
+    pulse(this.value, to > from ? 'gainful' : 'drained');
   }
 
   #renderActions() {
-    const { game, ready } = this.#session.view;
-    const me = this.#me;
-    const live = findPlayer(game, this.#session.meId);
-    const canAct = !this.#busy && game.phase === 'choose' && live?.status === 'diving' && !this.#choice && game.tick === this.#shown.tick;
-    const danger = Math.round(risk(this.#shown, me) * 100);
-    const shielded = me.bubbles > 0;
-    for (const control of [this.up, this.down, this.sonar]) control.disabled = !canAct;
-    this.sonar.disabled ||= me.sonar < 1 || me.next !== null;
-    this.sonar.hidden = me.sonar < 1 && me.next === null;
-    this.up.querySelector('small').textContent = `+${haul(me)}`;
-    this.down.querySelector('small').textContent = !store.risk ? 'Otra carta' : shielded ? 'Protegido' : `Riesgo ${danger}%`;
-    this.down.dataset.risk = !store.risk || shielded ? '' : danger >= 35 ? 'high' : danger >= 20 ? 'mid' : '';
-    this.up.classList.toggle('chosen', this.#choice === 'up');
-    this.down.classList.toggle('chosen', this.#choice === 'down');
+    const { game } = this.#session.view;
+    const player = this.#active;
+    const mine = this.#myTurn && player.status === 'diving';
+    const canAct = mine && !this.#busy && !this.#sent && !this.#queue.length && game.phase === 'choose' && game.tick === this.#shown.tick;
+    this.actions.hidden = !mine;
+    this.audience.hidden = mine || !player;
+    this.dock.classList.toggle('mine', mine);
+    if (!player) return;
 
-    const out = me.status !== 'diving' && !this.#busy;
-    this.actions.hidden = out;
-    this.message.hidden = !out;
-    this.message.textContent = game.phase === 'roundEnd' && ready.length ? 'Esperando a los demás…'
-      : me.status === 'safe' ? 'A salvo. Mira cómo les va.' : 'Captura perdida. Mira cómo les va.';
-    this.#renderSonar(me);
+    const dry = player.dives === 0;
+    for (const control of [this.up, this.down, this.sonar]) control.disabled = !canAct;
+    this.up.disabled ||= dry;
+    this.sonar.disabled ||= player.sonar < 1 || player.next !== null;
+    this.sonar.hidden = player.sonar < 1 && player.next === null;
+    if (!this.#busy) { // mientras se revela una carta, nada debe delatarla
+      this.up.querySelector('small').textContent = dry ? '–' : `+${haul(player)}`;
+      this.down.querySelector('small').textContent = dry ? '¡Al agua!' : 'Una más';
+    }
+    this.question.textContent = !mine ? this.#watchText(player) : this.#busy ? '' : this.#ask(player);
+    if (canAct) pulse(this.question, 'pop');
+
+    this.#beat(canAct ? Number(this.dock.dataset.heat) : 0);
+    this.#renderSonar(player);
     this.#renderTimer(canAct);
   }
 
-  #renderSonar(me) {
-    const showing = this.slot.dataset.peek;
-    if (me.next !== null && !this.#busy && showing !== String(me.next)) {
-      this.slot.dataset.peek = me.next;
-      this.slot.replaceChildren(bigCard(me.next), h('span.peek', {}, 'Tu próxima carta'));
-      pulse(this.slot, 'reveal');
+  /** La gran pregunta. Si falta una especie para multiplicar más, tienta con eso. */
+  #ask(player) {
+    if (player.dives === 0) return '¿Listo para bajar?';
+    const next = TIERS.find((tier) => tier.from === player.creatures.length + 1);
+    if (next) return `Una distinta más y vale ×${next.mult}`;
+    return QUESTIONS[this.#shown.tick % QUESTIONS.length];
+  }
+
+  #watchText(player) {
+    if (player.status === 'safe') return player.id === this.#session.meId ? '¡Estás a salvo!' : `${player.name} está a salvo`;
+    if (player.status === 'lost') return player.id === this.#session.meId ? 'Se lo tragó el fondo' : `${player.name} lo perdió todo`;
+    return this.#busy ? `Turno de ${player.name}` : `${player.name} lo está pensando…`;
+  }
+
+  #beat(level) {
+    if (level === this.#heartLevel) return;
+    this.#heartLevel = level;
+    heartbeat(level);
+  }
+
+  #renderSonar(player) {
+    if (this.#busy) return;
+    const showing = this.stageBox.dataset.peek;
+    if (player.next !== null && showing !== String(player.next)) {
+      this.stageBox.dataset.peek = player.next;
+      this.stageBox.replaceChildren(h('div.lift.peeked', {}, bigCard(player.next)), h('span.peek', {}, 'Próxima carta'));
       play('sonar');
-    } else if (me.next === null && showing !== undefined && !this.#busy) {
-      delete this.slot.dataset.peek;
-      this.slot.replaceChildren();
+    } else if (player.next === null && showing !== undefined) {
+      delete this.stageBox.dataset.peek;
+      this.reveal.clear();
     }
   }
 
@@ -204,138 +267,220 @@ class Table {
     pulse(bar, 'run');
   }
 
-  // --- Decisiones ---
   #decide(choice) {
-    this.#choice = choice;
-    buzz(12);
+    this.#sent = true;
+    buzz(14);
+    this.#beat(0);
     this.#session.act({ type: 'choose', choice });
-    if (!this.#closed) this.#renderActions();
-  }
-
-  #useSonar() {
-    this.#session.act({ type: 'sonar' });
+    if (!this.#closed && !this.#busy) this.#renderActions();
   }
 
   // --- Cambios que llegan ---
   #onChange = () => {
     if (this.#closed) return;
     const { game, pausedBy } = this.#session.view;
-    if (!game) return showLobby(this.#session);
-    if (!findPlayer(game, this.#session.meId)) return showLobby(this.#session);
+    if (!game || !findPlayer(game, this.#session.meId)) return showLobby(this.#session);
     this.#syncPause(pausedBy);
-    if (this.#busy) return;
-    if (game.tick < this.#shown.tick) { // revancha
+
+    const last = this.#queue.at(-1)?.tick ?? this.#shown.tick;
+    if (game.tick < last) { // revancha
+      this.#queue = [];
       this.#shown = structuredClone(game);
-      clearTable(this.#shown, 0);
-      this.#shown.tick = -1;
+      this.#rewind();
       this.#closeSummary?.();
     }
-    if (game.tick !== this.#shown.tick) return void this.#animate(structuredClone(game));
+    if (game.tick > last || (game.tick === 1 && last === 0)) {
+      this.#queue.push(structuredClone(game));
+      if (!this.#busy) this.#playQueue();
+      return;
+    }
+    if (this.#busy) return;
     this.#shown = structuredClone(game);
     this.#render();
     this.#closeSummary?.update?.();
   };
 
-  async #animate(next) {
+  async #playQueue() {
     this.#busy = true;
-    this.#choice = null;
     this.#closeSummary?.();
-    const missed = next.tick - this.#shown.tick > 2;
-    if (!missed) {
-      if (next.round !== this.#shown.round) await this.#startRound(next);
-      this.#renderActions();
-      for (const event of next.events) {
-        if (this.#closed) return;
-        await this.#playEvent(next, event);
-      }
-      await wait(SETTLE * 0.6);
+    while (this.#queue.length) {
+      const next = this.#queue.shift();
+      this.#sent = false;
+      const behind = next.tick - this.#shown.tick;
+      if (behind > 1 || this.#queue.length > MAX_BEHIND) this.#jumpTo(next);
+      else await this.#animate(next);
+      if (this.#closed) return;
+      this.#shown = next;
     }
-    if (this.#closed) return;
     this.#busy = false;
-    this.slot.replaceChildren();
-    delete this.slot.dataset.peek;
     this.banner.hidden = true;
-    this.#shown = next;
     this.#render();
-    if (next.phase === 'roundEnd') this.#closeSummary = roundSummary(this.#session, next);
-    if (next.phase === 'gameEnd') return showResults(this.#session, next);
+    const { phase } = this.#shown;
+    if (phase === 'roundEnd') this.#closeSummary = roundSummary(this.#session, this.#shown);
+    if (phase === 'gameEnd') return showResults(this.#session, this.#shown);
     this.#onChange();
   }
 
-  async #startRound(next) {
-    const totals = new Map(next.players.map((player) => [player.id, player.total]));
-    clearTable(this.#shown, next.round);
-    for (const player of this.#shown.players) player.total = totals.get(player.id);
-    this.#shown.discard = [];
-    app.scene.setDepth(null, true);
-    this.#render();
-    play('dive');
-    this.#say(next.round === next.rounds ? '¡Última inmersión!' : `Inmersión ${next.round}`);
-    await wait(SETTLE);
+  /** Quedó atrás (el teléfono durmió): muestra el presente sin animar. */
+  #jumpTo(next) {
+    this.#shown = next;
+    this.reveal.clear();
+    delete this.stageBox.dataset.peek;
+    if (this.#active) app.scene.place(this.#active.avatar, this.#active.dives, this.#loot());
   }
 
-  async #playEvent(next, event) {
-    const mine = event.id === this.#session.meId;
-    const peeked = mine && this.slot.dataset.peek !== undefined;
+  async #animate(next) {
+    if (next.round !== this.#shown.round) clearTable(this.#shown, next.round);
+    this.#beat(0);
+    for (let i = 0; i < next.events.length; i++) {
+      if (this.#closed) return;
+      await this.#playEvent(next.events[i], next.events[i + 1]);
+    }
+    await wait(SETTLE * this.#rate(this.#active) * 0.6);
+  }
+
+  async #playEvent(event, following) {
+    const player = findPlayer(this.#shown, event.id);
+    const rate = this.#rate(player);
     applyEvent(this.#shown, event);
-    if (event.type === 'draw') {
-      if (mine) await this.#drawMine(event.card, peeked);
-      else await this.#drawRival(event);
-      return;
+    if (event.type === 'draw') return this.#playDraw(event, following, player, rate);
+
+    const mine = event.id === this.#session.meId;
+    const text = describe(this.#shown, event, this.#session.meId, cardName);
+    const time = DURATION[event.type] * rate;
+    const say = (tone) => { if (text) this.#say(text, tone); };
+    switch (event.type) {
+      case 'turn': return this.#playTurn(player, time, text, mine);
+      case 'lost': return this.#playLoss(event, rate, text);
+      case 'safe': return this.#playSafe(event, player, rate, text);
+      case 'tier':
+        play('tier');
+        buzz([30, 30, 60]);
+        this.#render();
+        return this.reveal.slam(`×${event.mult}`, time, rate);
+      case 'seabed':
+        say('good');
+        play('tier');
+        this.#render();
+        return this.reveal.slam(`×${multiplier(SEABED)}`, time, rate);
+      case 'current':
+        say('bad');
+        app.scene.streaks();
+        play('current');
+        app.shake(0.5);
+        break;
+      case 'octopus':
+        say(mine ? 'good' : '');
+        if (event.target) app.scene.ink();
+        play('octopus');
+        if (event.target === this.#session.meId) buzz([30, 40, 30]);
+        break;
+      case 'saved':
+        say('good');
+        app.scene.burst(40);
+        break;
+      case 'chest':
+        say('good');
+        play('chest');
+        this.stageBox.replaceChildren(h('div.rays'), h('div.chest.open.big'));
+        this.stageBox.dataset.tone = 'good';
+        app.fx.coins(...Object.values(app.locate(this.stageBox)), 40, this.#purseSpot());
+        break;
     }
-    const text = describe(next, event, this.#session.meId, cardName);
-    if (text) this.#say(text, event.type === 'lost' && mine ? 'bad' : mine ? 'good' : '');
-    this.#effect(event, mine);
     this.#render();
-    await wait(DURATION[event.type]);
+    await wait(time);
+    if (event.type === 'chest') this.reveal.clear();
   }
 
-  async #drawMine(card, peeked) {
-    const me = this.#me;
-    delete this.slot.dataset.peek;
-    if (!peeked) {
-      this.slot.replaceChildren(h('div.flipper', {}, h('div.back'), bigCard(card)));
-      play('flip');
-      await wait(330);
-    }
-    if (isCreature(card)) play('catch', me.creatures.length);
-    if (card === PEARL) play('pearl');
-    if (card === BUBBLE) play('bubble');
-    buzz(8);
-    await wait(OWN_DRAW - 260);
-    this.slot.firstElementChild?.classList.add('taken');
-    this.slot.querySelector('.peek')?.remove();
-    await wait(180);
+  /** Dónde caen las monedas: el contador de puntos. */
+  #purseSpot = () => app.locate(this.value);
+
+  async #playTurn(player, time, text, mine) {
+    this.reveal.clear();
+    delete this.stageBox.dataset.peek;
+    this.value.textContent = '0';
+    app.scene.jump(player.avatar);
     this.#render();
+    this.#say(text, mine ? 'good' : '');
+    if (mine) buzz([30, 50, 30]);
+    await wait(time * 0.38);
+    play('dive');
+    await wait(time * 0.62);
+    this.banner.hidden = true;
   }
 
-  async #drawRival({ id, card }) {
-    const { el } = this.cells.get(id);
-    const flash = miniCard(card);
-    flash.classList.add('flash');
-    el.append(flash);
-    play('rival');
-    this.#render();
-    setTimeout(() => flash.remove(), 900);
-    await wait(DURATION.draw - 60);
+  async #playDraw({ card, depth, peeked }, following, player, rate) {
+    const bust = following?.type === 'lost', saved = following?.type === 'saved';
+    const boosts = following?.type === 'tier' || following?.type === 'seabed';
+    const outcome = bust ? 'bust' : saved ? 'saved' : isCreature(card) ? 'good' : 'special';
+    const mult = multiplier(player.creatures.length - (boosts ? 1 : 0));
+    const label = { [PEARL]: `+${PEARL_POINTS}`, [BUBBLE]: 'Escudo', [CURRENT]: '¡Oh no!', [OCTOPUS]: '¡Pulpo!' }[card]
+      ?? (saved ? '¡Uf!' : `+${card}`);
+    this.banner.hidden = true;
+    delete this.stageBox.dataset.peek;
+    this.el.classList.add('tense');
+    this.#renderActions();
+    app.scene.dive(player.dives);
+    play('plunge');
+    await this.reveal.play({
+      card, outcome, depth, label, peeked, rate, purse: this.#purseSpot,
+      onshow: () => {
+        this.el.classList.remove('tense');
+        if (bust) return this.#markTwin(card);
+        app.scene.setLoot(this.#loot());
+        this.#renderDock(boosts ? haul(player, mult) : undefined);
+        if (player.id !== this.#session.meId) this.#renderRival(player);
+        if (card !== CURRENT && !isCreature(card)) this.#say(CARD_INFO[card].text);
+      },
+    });
   }
 
-  #effect(event, mine) {
-    const { scene } = app;
-    const el = mine ? this.points : this.cells.get(event.id)?.el;
-    if (SOUND[event.type]) play(SOUND[event.type]);
-    if (event.type === 'current') scene.streaks();
-    if (event.type === 'octopus' && event.target) {
-      scene.ink();
-      if (event.target === this.#session.meId) buzz([30, 40, 30]);
+  /** La gemela que ya tenía se enciende en rojo. */
+  #markTwin(card) {
+    this.dock.dataset.heat = 0;
+    this.hand.querySelector(`[data-card="${card}"]`)?.classList.add('twin');
+  }
+
+  async #playLoss(event, rate, text) {
+    const { y } = app.locate(this.arena);
+    this.reveal.crack();
+    app.fx.flash('#ff2030', 0.7);
+    app.shake(0.6);
+    buzz([50, 30, 50]);
+    await wait(420 * rate);
+    const full = rate > 0.3;
+    if (full) app.fx.bite(y);
+    await wait(full ? Effects.BITE_CLOSE : 0);
+    this.reveal.clear();
+    app.scene.hurt();
+    if (full) { play('chomp'); app.shake(2.2); buzz([220, 60, 120]); }
+    this.points.dataset.status = 'lost';
+    this.#setValue(0);
+    this.label.textContent = 'perdido';
+    await wait(900 * rate);
+    this.#render();
+    this.#say(`${text} −${event.points}`, 'bad');
+    pulse(this.hand, 'shake');
+    await wait(Math.max(0, DURATION.lost - 420 - Effects.BITE_CLOSE - 900) * rate);
+  }
+
+  async #playSafe(event, player, rate, text) {
+    this.reveal.clear();
+    delete this.stageBox.dataset.peek;
+    app.scene.surface();
+    play('rise');
+    this.#render();
+    this.#say(`${text} +${event.points}`, 'good');
+    await wait(1150 * rate);
+    if (rate > 0.3) {
+      const mine = player.id === this.#session.meId;
+      const goal = mine ? this.purse : this.cells.get(player.id).total;
+      app.fx.coins(...Object.values(app.locate(this.arena)), Math.min(44, 8 + Math.round(event.points / 2)), app.locate(goal));
+      play('chest');
+      buzz([20, 30, 20, 30, 40]);
+      setTimeout(() => pulse(goal, 'bounce'), 700);
     }
-    if (event.type === 'saved' && mine) scene.burst(30);
-    if (event.type === 'safe') play(mine ? 'safe' : 'rival');
-    if (event.type === 'lost') {
-      if (mine) { play('lost'); scene.hit(); buzz([60, 40, 120]); pulse(this.hand, 'shake'); } else play('octopus');
-    }
-    if (event.type === 'chest') this.slot.replaceChildren(h('div.chest.open.big'));
-    if (el) pulse(el, event.type === 'lost' ? 'shake' : 'bounce');
+    await wait((DURATION.safe - 1150) * rate);
   }
 
   #say(text, tone = '') {
@@ -348,8 +493,7 @@ class Table {
   // --- Ventanas ---
   #inspect(id) {
     const player = findPlayer(this.#shown, id);
-    const cards = [...player.creatures].sort((a, b) => a - b)
-      .concat(Array(player.pearls).fill(PEARL), Array(player.bubbles).fill(BUBBLE));
+    const cards = handOf(player);
     app.modal(player.name, h('div.stack.center', {},
       h('div.cards', {}, ...(cards.length ? cards.map(miniCard) : [h('p', {}, 'Sin cartas todavía')])),
       h('p', {}, `Total ${player.total}`)));
@@ -361,12 +505,11 @@ class Table {
     const resume = () => { if (!online) this.#session.act({ type: 'resume' }); };
     if (showRules) return rules(resume);
     if (this.#closePause) return;
-    let close = () => {};
-    close = app.modal(online ? 'Menú' : 'Pausa', h('div.stack', {},
+    const close = app.modal(online ? 'Menú' : 'Pausa', h('div.stack', {},
       button('Continuar', () => close(), { kind: 'main', icon: 'play' }),
       online && button('Pausar para todos', () => { close(); this.#session.act({ type: 'pause' }); }, { icon: 'pause' }),
       button('Reglas', () => rules(), { icon: 'help' }),
-      button('Ajustes', () => settings(() => this.#renderActions()), { icon: 'gear' }),
+      button('Ajustes', () => settings(), { icon: 'gear' }),
       button('Salir', () => confirm('¿Salir?', online ? 'La IA jugará por ti. Puedes volver con el código.' : 'Se pierde esta partida.', 'Salir', () => this.#leave()), { icon: 'leave' })),
     { onclose: resume });
   }
@@ -382,6 +525,7 @@ class Table {
     if (!this.#session.online) return;
     if (!pausedBy) { this.#closePause?.(); this.#closePause = null; this.#renderTimer(!this.timer.hidden); return; }
     if (this.#closePause) return;
+    this.#beat(0);
     this.#renderTimer(!this.timer.hidden);
     const who = pausedBy === this.#session.meId ? 'ti' : findPlayer(this.#shown, pausedBy)?.name ?? 'alguien';
     this.#closePause = app.modal('Pausa', h('div.stack.center', {},

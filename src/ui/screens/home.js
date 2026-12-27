@@ -15,8 +15,7 @@ const withName = (next) => (store.name ? next() : profile(() => { refresh(); nex
 let refresh = () => {};
 
 export function showHome() {
-  app.scene.setDepth(null);
-  app.scene.setDiver('hidden');
+  app.scene.rest();
   const badge = h('button.profile', { type: 'button', ariaLabel: 'Editar tu buzo', onclick: () => profile(refresh) });
   refresh = () => badge.replaceChildren(avatar(store.avatar), h('span', {}, store.name || 'Tu buzo'));
   refresh();
@@ -38,7 +37,7 @@ function setupSolo() {
   const close = app.modal('Contra la IA', h('div.stack', {},
     segmented('Rivales', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), store.rivals, (rivals) => save({ rivals })),
     segmented('Nivel', Object.entries(LEVELS).map(([key, { name }]) => [key, name]), store.level, (level) => save({ level })),
-    segmented('Inmersiones', ROUND_OPTIONS.map((n) => [n, String(n)]), store.rounds, (rounds) => save({ rounds })),
+    segmented('Rondas', ROUND_OPTIONS.map((n) => [n, String(n)]), store.rounds, (rounds) => save({ rounds })),
     button('¡Al agua!', () => { close(); firstTime(startSolo); }, { kind: 'main', icon: 'down' })));
 }
 

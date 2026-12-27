@@ -1,20 +1,28 @@
 /**
  * Cartas y constantes de reglas. Único lugar que hay que tocar para rebalancear.
  *
- * Una carta es un número 1–10 (criatura, su valor) o una letra (especial).
+ * Una carta es un número 1–12 (criatura, su valor) o una letra (especial).
  * @typedef {number | 'P' | 'B' | 'K' | 'O'} Card
  */
 
+export const HIGHEST = 12;
 export const PEARL = 'P';
 export const BUBBLE = 'B';
 export const CURRENT = 'K';
 export const OCTOPUS = 'O';
 
-export const CREATURE_COPIES = 5;
+/** Hay tantas copias como el número: doce 12, once 11… un solo 1. Lo valioso es lo que más se repite. */
+export const creatureCopies = (value) => value;
+
 export const SPECIAL_COPIES = Object.freeze({ [PEARL]: 5, [BUBBLE]: 4, [CURRENT]: 4, [OCTOPUS]: 4 });
 
 export const PEARL_POINTS = 5;
+/** Premio a la mejor inmersión de la ronda. */
 export const CHEST_POINTS = 10;
+/** Lo que el pulpo le quita al líder. */
+export const OCTOPUS_POINTS = 10;
+/** Cartas seguidas que obliga a sacar la corriente. */
+export const CURRENT_CARDS = 2;
 
 /** Especies distintas con las que se toca fondo y se sube automáticamente. */
 export const SEABED = 8;
@@ -39,10 +47,12 @@ export const CARD_INFO = Object.freeze({
   8: { name: 'Morena', text: '8 puntos' },
   9: { name: 'Tiburón', text: '9 puntos' },
   10: { name: 'Pez farol', text: '10 puntos' },
+  11: { name: 'Calamar', text: '11 puntos' },
+  12: { name: 'Cachalote', text: '12 puntos' },
   P: { name: 'Perla', text: `+${PEARL_POINTS} puntos` },
-  B: { name: 'Burbuja', text: 'Te salva de una repetida' },
-  K: { name: 'Corriente', text: 'El rival con más puntos saca otra carta' },
-  O: { name: 'Pulpo', text: 'Roba la mejor criatura que te falte' },
+  B: { name: 'Burbuja', text: 'Perdona una repetida' },
+  K: { name: 'Corriente', text: `Te arrastra: ${CURRENT_CARDS} cartas seguidas` },
+  O: { name: 'Pulpo', text: `Roba ${OCTOPUS_POINTS} puntos al líder` },
 });
 
 /** @param {Card} card */
@@ -51,8 +61,8 @@ export const isCreature = (card) => typeof card === 'number';
 /** Mazo completo, sin barajar. @returns {Card[]} */
 export function fullDeck() {
   const deck = [];
-  for (let value = 1; value <= 10; value++) {
-    for (let i = 0; i < CREATURE_COPIES; i++) deck.push(value);
+  for (let value = 1; value <= HIGHEST; value++) {
+    for (let i = 0; i < creatureCopies(value); i++) deck.push(value);
   }
   for (const [card, copies] of Object.entries(SPECIAL_COPIES)) {
     for (let i = 0; i < copies; i++) deck.push(card);

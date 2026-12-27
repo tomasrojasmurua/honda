@@ -43,12 +43,17 @@ export class LocalSession extends EventTarget {
   }
 
   get view() {
-    const { game, pausedBy, ready } = this.referee;
-    return { game, pausedBy, ready, limit: 0, members: [] };
+    const { game, pausedBy, ready, skipping } = this.referee;
+    return { game, pausedBy, ready, skipping, limit: 0, members: [] };
   }
 
   act(action) {
     this.referee.act(ME, { ...action, tick: action.tick ?? this.referee.game.tick });
+  }
+
+  /** Acelera la inmersión de la IA que está jugando. */
+  skip() {
+    this.referee.skip();
   }
 
   leave() {

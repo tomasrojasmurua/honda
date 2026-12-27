@@ -21,7 +21,7 @@ const TAKEOVER_STAGGER = 4000;
 /** Si el propio reloj saltó más que esto, el teléfono estuvo dormido. */
 const SLEEP_GAP = 5000;
 const STALE_ROOM = 3 * 60 * 60 * 1000;
-export const EMOTES = Object.freeze(['¡Jaja!', '¡Uf!', '¡Otra!', 'Sube ya', '¡Nooo!', 'Bien ahí']);
+export const EMOTES = Object.freeze(['¡Baja!', '¡Sube!', '¡Jaja!', '¡Uf!', '¡Nooo!', '¡Crack!']);
 
 const cleanProfile = ({ name, avatar } = {}) => ({
   name: String(name ?? '').trim().slice(0, NAME_MAX) || 'Buzo',
@@ -342,8 +342,7 @@ export class OnlineSession extends EventTarget {
       }
     }
     if (this.#pending && now - this.#pending.at > RESEND) {
-      const mine = this.room?.game && findPlayer(this.room.game, this.meId);
-      const settled = this.#pending.action.type !== 'choose' || !mine || mine.choice;
+      const settled = this.#pending.action.type !== 'choose' || this.room?.game?.turn !== this.meId;
       if (settled) this.#pending = null;
       else {
         this.#pending.at = now;

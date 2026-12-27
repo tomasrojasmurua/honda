@@ -64,30 +64,89 @@ function hiss({ at = 0, time = 0.2, from = 800, to = 800, gain = 0.15 } = {}) {
   source.stop(start + time);
 }
 
-const run = (notes, step, options) => notes.forEach((n, i) => tone(note(n), { at: i * step, ...options }));
+/** Arpegio: una nota cada `step` segundos, desde `at0`. */
+const run = (notes, step, { at0 = 0, ...options } = {}) =>
+  notes.forEach((n, i) => tone(note(n), { at: at0 + i * step, ...options }));
 
 const EFFECTS = {
   tap: () => tone(note(12), { time: 0.05, gain: 0.07 }),
   flip: () => hiss({ time: 0.09, from: 2600, to: 900, gain: 0.16 }),
-  /** Cada especie nueva suena más arriba: se oye crecer la tensión. */
-  catch: (depth = 1) => run([[0, 3, 5, 7, 10, 12, 15, 17, 19][depth] + 12, [0, 3, 5, 7, 10, 12, 15, 17, 19][depth] + 19], 0.07, { gain: 0.1 }),
-  rival: () => tone(note(7), { time: 0.05, type: 'triangle', gain: 0.1 }),
+  /** Cada especie nueva suena más arriba y con más cuerpo: se oye crecer la racha. */
+  catch: (depth = 0) => {
+    const root = [0, 2, 4, 5, 7, 9, 11, 12][Math.min(depth, 7)] + 7;
+    run([root, root + 4, root + 7, root + 12], 0.045, { gain: 0.1, time: 0.16 });
+    tone(note(root + 12), { at: 0.18, time: 0.6, type: 'triangle', gain: 0.18 });
+    tone(note(root - 12), { time: 0.35, type: 'triangle', gain: 0.24, slide: 0.6 });
+    if (depth > 2) run([root + 16, root + 19, root + 24], 0.05, { at0: 0.24, time: 0.2, gain: 0.07 });
+    hiss({ time: 0.3, from: 5000, to: 9000, gain: 0.07 });
+  },
+  tier: () => {
+    run([12, 16, 19, 24, 28, 31, 36], 0.05, { time: 0.3, gain: 0.1 });
+    [12, 19, 24].forEach((n) => tone(note(n), { at: 0.36, time: 0.8, type: 'triangle', gain: 0.14 }));
+    tone(note(-24), { time: 0.5, type: 'triangle', gain: 0.4, slide: 0.5 });
+  },
+  coin: () => tone(note(31 + Math.random() * 3), { time: 0.05, gain: 0.045 }),
+  feint: () => { hiss({ time: 0.12, from: 1800, to: 600, gain: 0.12 }); tone(note(-5), { time: 0.3, type: 'triangle', gain: 0.2, slide: 0.7 }); },
+  /** El instante antes del desastre: casi nada, muy grave. */
+  dread: () => {
+    tone(note(-24), { time: 1.1, type: 'sawtooth', gain: 0.16, slide: 0.8 });
+    tone(note(-23), { time: 1.1, type: 'sawtooth', gain: 0.12, slide: 0.78 });
+    tone(note(25), { time: 0.9, type: 'sine', gain: 0.05 });
+  },
+  crack: () => { hiss({ time: 0.16, from: 3800, to: 500, gain: 0.5 }); tone(note(-2), { time: 0.18, type: 'square', gain: 0.16, slide: 0.3 }); },
+  chomp: () => {
+    hiss({ time: 0.5, from: 1400, to: 70, gain: 0.8 });
+    tone(note(-14), { time: 0.7, type: 'sawtooth', gain: 0.35, slide: 0.25 });
+    tone(note(-26), { time: 0.9, type: 'triangle', gain: 0.6, slide: 0.4 });
+    run([1, -2, -6, -11], 0.17, { at0: 0.55, type: 'sawtooth', time: 0.3, slide: 0.8, gain: 0.09 });
+  },
+  plunge: () => { hiss({ time: 0.7, from: 1500, to: 160, gain: 0.32 }); tone(note(-5), { time: 0.6, type: 'triangle', gain: 0.22, slide: 0.45 }); },
+  rise: () => { hiss({ time: 1.1, from: 250, to: 2600, gain: 0.26 }); run([0, 4, 7, 12, 16, 19, 24], 0.12, { type: 'triangle', time: 0.24, gain: 0.13 }); },
+  thump: () => { tone(note(-26), { time: 0.16, type: 'sine', gain: 0.55, slide: 0.6 }); tone(note(-27), { at: 0.17, time: 0.18, type: 'sine', gain: 0.38, slide: 0.6 }); },
   pearl: () => run([24, 28, 31, 36], 0.05, { type: 'triangle', time: 0.16, gain: 0.14 }),
   bubble: () => run([12, 17, 24], 0.06, { type: 'sine', time: 0.1, slide: 1.5, gain: 0.2 }),
   current: () => hiss({ time: 0.7, from: 300, to: 1900, gain: 0.3 }),
   octopus: () => run([10, 6, 2, -2], 0.08, { time: 0.13, slide: 0.8, gain: 0.1 }),
-  lost: () => { run([7, 3, -2, -9], 0.12, { type: 'sawtooth', time: 0.24, slide: 0.7, gain: 0.12 }); hiss({ time: 0.6, from: 900, to: 120, gain: 0.35 }); },
   safe: () => run([12, 16, 19, 24], 0.07, { time: 0.14, gain: 0.1 }),
   chest: () => run([12, 19, 24, 28, 31, 36], 0.07, { time: 0.2, gain: 0.1 }),
   sonar: () => { tone(note(26), { type: 'sine', time: 0.7, gain: 0.2 }); tone(note(26), { at: 0.35, type: 'sine', time: 0.6, gain: 0.07 }); },
   dive: () => { hiss({ time: 0.8, from: 2400, to: 200, gain: 0.3 }); run([12, 7, 3], 0.1, { type: 'triangle', time: 0.2 }); },
-  tick: () => tone(note(24), { time: 0.03, gain: 0.05 }),
   win: () => run([12, 16, 19, 24, 19, 24, 28, 31], 0.11, { time: 0.22, gain: 0.11 }),
   emote: () => run([19, 24], 0.06, { type: 'triangle', gain: 0.12 }),
 };
 
 export function play(name, value) {
   if (store.sound && context?.state === 'running') EFFECTS[name](value);
+}
+
+/** Redoble que sube mientras tiembla la carta; la música se aparta. */
+export function riser(seconds, depth) {
+  if (!store.sound || context?.state !== 'running') return;
+  const beats = Math.max(3, Math.round(seconds * (7 + depth)));
+  for (let i = 0; i < beats; i++) {
+    const at = seconds * (1 - (1 - i / beats) ** 1.5);
+    tone(note(-22 + i * 0.4), { at, time: 0.09, type: 'triangle', gain: 0.14 + 0.2 * (i / beats) });
+  }
+  tone(note(-12 + depth), { time: seconds, type: 'sawtooth', gain: 0.03 + depth * 0.006, slide: 2 });
+  duck(seconds + 0.5);
+}
+
+function duck(seconds) {
+  if (!store.music) return;
+  const now = context.currentTime;
+  musicBus.gain.cancelScheduledValues(now);
+  musicBus.gain.setTargetAtTime(0.1, now, 0.08);
+  musicBus.gain.setTargetAtTime(0.55, now + seconds, 0.5);
+}
+
+let pulseTimer = 0;
+/** Latido mientras decides. level 0 lo apaga; más alto, más rápido. */
+export function heartbeat(level) {
+  clearInterval(pulseTimer);
+  if (level < 1) return;
+  const beat = () => { if (!document.hidden) { play('thump'); if (level > 1) buzz(9); } };
+  beat();
+  pulseTimer = setInterval(beat, [1150, 900, 680][Math.min(level, 3) - 1]);
 }
 
 export function buzz(pattern) {

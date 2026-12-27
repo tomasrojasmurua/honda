@@ -1,23 +1,26 @@
 /** Ventanas compartidas: reglas, ajustes, perfil y confirmación. */
 import { AVATARS, NAME_MAX } from '../config.js';
-import { CARD_INFO, CHEST_POINTS, PEARL_POINTS } from '../core/cards.js';
+import { CARD_INFO, CHEST_POINTS } from '../core/cards.js';
 import { play, updateMusic } from '../audio/synth.js';
 import { save, store } from '../store.js';
 import { app } from './app.js';
 import { avatar, button, fill, h, icon, miniCard } from './dom.js';
 
 const RULES = [
-  { title: 'Baja', art: () => [miniCard(3), miniCard(7), miniCard(9)],
-    text: 'Cada carta es una criatura. Suma su número.' },
-  { title: 'No repitas', art: () => [miniCard(7), miniCard(5), h('div.wrong', {}, miniCard(7))],
-    text: 'Si sale una que ya tienes, pierdes la captura.' },
+  { title: 'Baja', art: () => [miniCard(3), miniCard(7), miniCard(12)],
+    text: 'Es tu turno: saca cartas y suma sus números. Los demás miran.' },
+  { title: 'No repitas', art: () => [miniCard(7), miniCard(12), h('div.wrong', {}, miniCard(12))],
+    text: 'Si sale una que ya tienes, lo pierdes todo.' },
+  { title: 'Lo caro se repite', art: () => [[1, 1], [6, 6], [12, 12]].map(([card, copies]) =>
+    h('div.copies', {}, miniCard(card), h('b', {}, `×${copies}`))),
+    text: 'Hay un solo 1, seis 6 y doce 12.' },
   { title: 'Sube a tiempo', art: () => [4, 6, 8].map((from, i) => h('div.tier', {}, h('b', {}, `×${i + 2}`), `${from} distintas`)),
-    text: 'Subir guarda tus puntos. Más especies, más multiplican.' },
+    text: 'Subir asegura tus puntos. Más especies, más multiplican.' },
   { title: 'Especiales', art: () => h('ul.specials', {}, ...['P', 'B', 'K', 'O'].map((card) =>
-    h('li', {}, miniCard(card), h('span', {}, h('b', {}, CARD_INFO[card].name), { P: `+${PEARL_POINTS} puntos`, B: 'Perdona una repetida', K: 'El rival líder saca otra', O: 'Roba una criatura' }[card])))),
+    h('li', {}, miniCard(card), h('span', {}, h('b', {}, CARD_INFO[card].name), CARD_INFO[card].text)))),
     text: '' },
   { title: 'Dos secretos', art: () => h('ul.specials', {},
-    h('li', {}, h('div.chest.open'), h('span', {}, h('b', {}, `Cofre +${CHEST_POINTS}`), 'Para el último en subir, si sube solo')),
+    h('li', {}, h('div.chest.open'), h('span', {}, h('b', {}, `Cofre +${CHEST_POINTS}`), 'Para la mejor inmersión de la ronda')),
     h('li', {}, h('div.badge', {}, icon('sonar')), h('span', {}, h('b', {}, 'Sonar'), 'Mira tu próxima carta. Una vez por partida'))),
     text: '' },
 ];
@@ -42,7 +45,7 @@ export function rules(onclose) {
 }
 
 const SWITCHES = [
-  ['music', 'Música', 'music'], ['sound', 'Sonido', 'sound'], ['buzz', 'Vibración', 'buzz'], ['risk', 'Ver riesgo', 'help'],
+  ['music', 'Música', 'music'], ['sound', 'Sonido', 'sound'], ['buzz', 'Vibración', 'buzz'],
 ];
 
 export function settings(onchange) {

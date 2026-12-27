@@ -1,155 +1,162 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { decide } from '../src/core/bot.js';
 import { fullDeck, multiplier } from '../src/core/cards.js';
 import {
-  choose, createGame, findPlayer, haul, publicState, ranking, restoreGame,
-  resolveStep, risk, startRound, unseenCards, useSonar,
+  choose, createGame, diver, findPlayer, haul, publicState, ranking, restoreGame, risk, startRound, turnOrder, unseenCards, useSonar,
 } from '../src/core/engine.js';
-import { decide } from '../src/core/bot.js';
 import { applyEvent, clearTable } from '../src/core/replay.js';
 import { seededRng } from '../src/core/rng.js';
 
 const rng = seededRng(7);
-const seats = ['a', 'b', 'c'].map((id) => ({ id, name: id, avatar: 0 }));
+const ids = ['a', 'b', 'c'];
 
-/** Partida con manos y próximas cartas controladas. `next` está en orden de salida. */
-function table(hands, next = []) {
-  const state = createGame({ seats: seats.slice(0, Object.keys(hands).length), rounds: 3 }, rng);
-  for (const [id, hand] of Object.entries(hands)) {
-    Object.assign(findPlayer(state, id), { creatures: [], pearls: 0, bubbles: 0, status: 'diving', choice: null }, hand);
-  }
+/** Partida nueva con el mazo controlado: `next` está en orden de salida. */
+function table(next, hand = {}) {
+  const state = createGame({ seats: ids.map((id) => ({ id, name: id, avatar: 0 })), rounds: 3 }, rng);
+  Object.assign(findPlayer(state, 'a'), hand);
   state.deck = [...next].reverse();
-  state.discard = [];
-  state.phase = 'choose';
-  state.lastSafe = [];
-  state.lastSafeStep = 0;
   return state;
 }
-const play = (state, moves) => {
-  for (const [id, move] of Object.entries(moves)) assert.ok(choose(state, id, move));
-  resolveStep(state, rng);
-};
+const down = (state, id = state.turn) => assert.ok(choose(state, id, 'down', rng));
+const up = (state, id = state.turn) => assert.ok(choose(state, id, 'up', rng));
 const types = (state) => state.events.map((event) => event.type);
+const get = findPlayer;
 
-test('el mazo tiene 67 cartas y los multiplicadores suben en 4, 6 y 8', () => {
-  assert.equal(fullDeck().length, 67);
+test('hay tantas copias como el número, del 1 al 12', () => {
+  const deck = fullDeck();
+  for (let value = 1; value <= 12; value++) assert.equal(deck.filter((card) => card === value).length, value);
+  assert.equal(deck.length, 78 + 17);
   assert.deepEqual([3, 4, 5, 6, 7, 8].map(multiplier), [1, 2, 2, 3, 3, 4]);
 });
 
-test('subir asegura la captura con perlas y multiplicador', () => {
-  const state = table({ a: { creatures: [1, 2, 3, 4], pearls: 1 }, b: { creatures: [5] } }, [6]);
-  play(state, { a: 'up', b: 'down' });
-  assert.equal(findPlayer(state, 'a').banked, 30);
-  assert.equal(findPlayer(state, 'a').status, 'safe');
+test('bucea uno a la vez y nadie más puede decidir', () => {
+  const state = table([5, 6, 7]);
+  assert.equal(state.turn, 'a');
+  assert.ok(!choose(state, 'b', 'down', rng));
+  assert.ok(!choose(state, 'a', 'up', rng), 'sin cartas no se puede subir');
+  assert.ok(!choose(state, 'a', 'volar', rng));
+  down(state); up(state);
+  assert.equal(get(state, 'a').total, 5);
+  assert.equal(state.turn, 'b');
+  assert.deepEqual(types(state), ['safe', 'turn']);
+});
+
+test('cada ronda empieza otro jugador', () => {
+  const state = table([1, 2, 3]);
+  for (let i = 0; i < 3; i++) { down(state); up(state); }
+  assert.equal(state.phase, 'roundEnd');
+  startRound(state, rng);
+  assert.deepEqual(turnOrder(state).map((player) => player.id), ['b', 'c', 'a']);
+  assert.equal(state.turn, 'b');
 });
 
 test('repetir pierde todo; la burbuja salva una vez', () => {
-  const state = table({ a: { creatures: [3], bubbles: 1 }, b: { creatures: [4] } }, [3, 4]);
-  play(state, { a: 'down', b: 'down' });
-  assert.equal(findPlayer(state, 'a').status, 'diving');
-  assert.equal(findPlayer(state, 'a').bubbles, 0);
-  assert.equal(findPlayer(state, 'b').status, 'lost');
+  const state = table([3, 3, 3], { bubbles: 1 });
+  down(state); down(state);
+  assert.deepEqual(types(state), ['draw', 'saved']);
+  down(state);
+  assert.deepEqual(types(state), ['draw', 'lost', 'turn']);
+  assert.equal(get(state, 'a').total, 0);
 });
 
-test('la corriente arrastra al rival con más puntos', () => {
-  const state = table({ a: { creatures: [1] }, b: { creatures: [9] }, c: { creatures: [2] } }, ['K', 9, 5]);
-  play(state, { a: 'down', b: 'down', c: 'down' });
-  assert.deepEqual(types(state), ['draw', 'current', 'draw', 'lost', 'draw']);
-  assert.equal(findPlayer(state, 'b').status, 'lost');
+test('perlas y multiplicador; llegar a 4 especies avisa', () => {
+  const state = table([1, 'P', 2, 3, 4]);
+  for (let i = 0; i < 5; i++) down(state);
+  assert.deepEqual(types(state), ['draw', 'tier']);
+  up(state);
+  assert.equal(get(state, 'a').banked, 30);
 });
 
-test('el pulpo roba la mejor criatura que falta', () => {
-  const state = table({ a: { creatures: [9] }, b: { creatures: [9, 7, 2] } }, ['O', 1]);
-  play(state, { a: 'down', b: 'down' });
-  assert.deepEqual(findPlayer(state, 'a').creatures, [9, 7]);
-  assert.deepEqual(findPlayer(state, 'b').creatures, [9, 2, 1]);
+test('la corriente obliga a sacar dos cartas y se corta al perder', () => {
+  const state = table(['K', 5, 6]);
+  down(state);
+  assert.deepEqual(types(state), ['draw', 'current', 'draw', 'draw']);
+  assert.deepEqual(get(state, 'a').creatures, [5, 6]);
+  const doomed = table(['K', 5, 6], { creatures: [5] });
+  down(doomed);
+  assert.deepEqual(types(doomed), ['draw', 'current', 'draw', 'lost', 'turn']);
+});
+
+test('el pulpo quita puntos al líder y quedan en juego', () => {
+  const state = table(['O', 7]);
+  get(state, 'b').total = 30;
+  get(state, 'c').total = 4;
+  down(state);
+  assert.equal(get(state, 'b').total, 20);
+  assert.equal(haul(get(state, 'a')), 10);
 });
 
 test('ocho especies tocan fondo y suben solas con ×4', () => {
-  const state = table({ a: { creatures: [1, 2, 3, 4, 5, 6, 7] }, b: { creatures: [1] } }, [8, 2]);
-  play(state, { a: 'down', b: 'down' });
-  assert.equal(findPlayer(state, 'a').banked, 36 * 4);
+  const state = table([8], { creatures: [1, 2, 3, 4, 5, 6, 7], dives: 7 });
+  down(state);
+  assert.deepEqual(types(state), ['draw', 'seabed', 'safe', 'turn']);
+  assert.equal(get(state, 'a').banked, 36 * 4);
 });
 
-test('el cofre es del último en subir, solo si subió sin compañía', () => {
-  const alone = table({ a: { creatures: [5] }, b: { creatures: [6] } }, [7]);
-  play(alone, { a: 'up', b: 'down' });
-  play(alone, { b: 'up' });
-  assert.equal(findPlayer(alone, 'b').banked, 23);
-  assert.equal(alone.phase, 'roundEnd');
-
-  const together = table({ a: { creatures: [5] }, b: { creatures: [6] } });
-  play(together, { a: 'up', b: 'up' });
-  assert.ok(!types(together).includes('chest'));
+test('el cofre es de la mejor inmersión, salvo empate', () => {
+  const state = table([9, 4, 2]);
+  for (let i = 0; i < 3; i++) { down(state); up(state); }
+  assert.equal(get(state, 'a').total, 19);
+  const tied = table([9, 9, 2]);
+  for (let i = 0; i < 3; i++) { down(tied); up(tied); }
+  assert.ok(!types(tied).includes('chest'));
 });
 
-test('el sonar reserva la carta y el riesgo pasa a ser exacto', () => {
-  const state = table({ a: { creatures: [5] }, b: { creatures: [6] } }, [5, 1]);
+test('el sonar reserva la carta y se usa una vez', () => {
+  const state = table([5, 5, 1]);
+  down(state);
   assert.ok(useSonar(state, 'a', rng));
-  assert.ok(!useSonar(state, 'a', rng), 'solo una vez');
-  assert.equal(risk(state, findPlayer(state, 'a')), 1);
-  play(state, { a: 'up', b: 'down' });
-  assert.equal(findPlayer(state, 'a').banked, 5);
+  assert.ok(!useSonar(state, 'a', rng));
+  assert.equal(risk(state, get(state, 'a')), 1);
+  up(state);
+  assert.equal(get(state, 'a').banked, 5);
 });
 
-test('rechaza decisiones inválidas', () => {
-  const state = table({ a: { creatures: [5] }, b: { creatures: [6], status: 'safe' } });
-  assert.ok(!choose(state, 'b', 'down'));
-  assert.ok(!choose(state, 'nadie', 'down'));
-  assert.ok(!choose(state, 'a', 'volar'));
-});
+/** Juega una partida completa de IA. `each` recibe el estado tras cada decisión. */
+function simulate(seed, each = () => {}) {
+  const random = seededRng(seed);
+  const seats = Array.from({ length: 2 + (seed % 5) }, (_, i) => (
+    { id: `${i}`, name: `${i}`, avatar: i, bot: ['facil', 'normal', 'dificil'][i % 3] }));
+  let state = createGame({ seats, rounds: 3 }, random);
+  each(state);
+  for (let guard = 0; state.phase !== 'gameEnd'; guard++) {
+    assert.ok(guard < 600, 'partida infinita');
+    if (state.phase === 'roundEnd') { startRound(state, random); each(state); continue; }
+    if (guard % 5 === 0) state = restoreGame(JSON.parse(JSON.stringify(publicState(state))), random);
+    const player = diver(state);
+    let move = decide(state, player, random);
+    if (move === 'sonar') { assert.ok(useSonar(state, player.id, random)); move = decide(state, player, random); }
+    assert.ok(choose(state, player.id, move, random));
+    each(state);
+  }
+  return state;
+}
 
 test('1.000 partidas de IA: las cartas siempre cuadran y todas terminan', () => {
   const sorted = (cards) => cards.map(String).sort().join();
   for (let seed = 1; seed <= 1000; seed++) {
-    const random = seededRng(seed);
-    const bots = Array.from({ length: 2 + (seed % 5) }, (_, i) => (
-      { id: `${i}`, name: `${i}`, avatar: i, bot: ['facil', 'normal', 'dificil'][i % 3] }));
-    let state = createGame({ seats: bots, rounds: 3 }, random);
-    for (let guard = 0; state.phase !== 'gameEnd'; guard++) {
-      assert.ok(guard < 300, 'partida infinita');
+    const end = simulate(seed, (state) => {
       assert.equal(sorted(unseenCards(state)), sorted(state.deck));
-      if (state.phase === 'roundEnd') { startRound(state, random); continue; }
-      if (guard % 4 === 0) state = restoreGame(JSON.parse(JSON.stringify(publicState(state))), random);
       for (const player of state.players) {
-        if (player.status !== 'diving') continue;
-        let move = decide(state, player, random);
-        if (move === 'sonar') {
-          assert.ok(useSonar(state, player.id, random));
-          move = decide(state, player, random);
-        }
-        choose(state, player.id, move);
+        assert.equal(new Set(player.creatures).size, player.creatures.length);
+        assert.ok(player.total >= 0);
       }
-      resolveStep(state, random);
-    }
-    for (const player of state.players) {
-      assert.equal(player.total, player.history.reduce((a, b) => a + b, 0));
-      assert.equal(new Set(player.creatures).size, player.creatures.length);
-      assert.ok(haul(player) >= 0);
-    }
-    assert.equal(ranking(state)[0].place, 1);
+    });
+    assert.equal(ranking(end)[0].place, 1);
   }
 });
 
 test('la repetición animada llega siempre al mismo estado que el motor', () => {
-  const view = (state) => state.players.map(({ creatures, pearls, bubbles, status, banked }) => (
-    { creatures, pearls, bubbles, status, banked }));
+  const view = (state) => state.players.map(({ creatures, pearls, bubbles, stolen, dives, status, banked, total }) => (
+    { creatures, pearls, bubbles, stolen, dives, status, banked, total }));
   for (let seed = 1; seed <= 300; seed++) {
-    const random = seededRng(seed);
-    const bots = ['x', 'y', 'z', 'w'].map((id) => ({ id, name: id, avatar: 0, bot: 'normal' }));
-    const state = createGame({ seats: bots, rounds: 3 }, random);
-    const shown = structuredClone(state);
-    clearTable(shown, 1);
-    while (true) {
+    let shown = null;
+    simulate(seed, (state) => {
+      if (!shown) { shown = structuredClone(state); clearTable(shown, 1); }
       if (shown.round !== state.round) clearTable(shown, state.round);
       for (const event of state.events) applyEvent(shown, event);
       assert.deepEqual(view(shown), view(state));
-      if (state.phase === 'gameEnd') break;
-      if (state.phase === 'roundEnd') { startRound(state, random); continue; }
-      for (const player of state.players) {
-        if (player.status === 'diving') choose(state, player.id, random() < 0.75 ? 'down' : 'up');
-      }
-      resolveStep(state, random);
-    }
+    });
   }
 });

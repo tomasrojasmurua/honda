@@ -91,7 +91,7 @@ export function showLobby(session) {
         h('ul.members', {}, ...members.map((member) => memberRow(member, host)),
           session.isHost && members.length < MAX_PLAYERS && h('li.add', {}, button('Sumar IA', () => session.addBot(store.level), { icon: 'plus', kind: 'ghost' })))),
       session.isHost && h('section.panel.stack', {},
-        segmented('Inmersiones', ROUND_OPTIONS.map((n) => [n, String(n)]), settings.rounds, (rounds) => session.configure({ rounds })),
+        segmented('Rondas', ROUND_OPTIONS.map((n) => [n, String(n)]), settings.rounds, (rounds) => session.configure({ rounds })),
         segmented('Segundos por turno', LIMIT_OPTIONS.map((n) => [n, String(n)]), settings.limit, (limit) => session.configure({ limit }))),
       !session.connected ? h('p.status', {}, icon('wifi'), ' Reconectando…')
         : session.isHost ? button(session.canStart ? '¡Al agua!' : 'Falta un jugador', () => session.startGame(), { kind: 'main', icon: 'down', disabled: !session.canStart })
@@ -105,8 +105,7 @@ export function showLobby(session) {
       session.isHost && id !== host && iconButton('close', `Quitar a ${name}`, () => session.kick(id)));
   }
 
-  app.scene.setDepth(null);
-  app.scene.setDiver('hidden');
+  app.scene.rest();
   paint();
   app.show({
     element,

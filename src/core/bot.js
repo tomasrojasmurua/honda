@@ -2,8 +2,8 @@
  * IA. Decide solo con información pública, igual que una persona.
  * Compara lo que ya tiene con el valor esperado de sacar una carta más.
  */
-import { BUBBLE, CHEST_POINTS, CURRENT, OCTOPUS, PEARL, PEARL_POINTS, isCreature, multiplier } from './cards.js';
-import { divers, haul, risk, unseenCards } from './engine.js';
+import { BUBBLE, CHEST_POINTS, CURRENT, OCTOPUS, OCTOPUS_POINTS, PEARL, isCreature } from './cards.js';
+import { haul, risk, unseenCards } from './engine.js';
 
 /**
  * noise: error al valorar. sonar: si sabe usarlo.
@@ -15,36 +15,34 @@ export const LEVELS = Object.freeze({
   dificil: { name: 'Difícil', noise: 0, sonar: true, race: 1 },
 });
 
-const value = (creatures, pearls) =>
-  (creatures.reduce((sum, v) => sum + v, 0) + pearls * PEARL_POINTS) * multiplier(creatures.length);
-
 /** Valor esperado de bajar una vez y poder subir después. */
 function expectedDive(state, player) {
-  const pool = player.next === null ? unseenCards(state) : [player.next];
+  const pool = unseenCards(state);
   if (!pool.length) return 0;
   const now = haul(player);
-  let sum = 0;
-  for (const card of pool) {
+  const danger = player.bubbles > 0 ? 0 : risk(state, player);
+  const outcome = (card) => {
     if (isCreature(card)) {
-      if (!player.creatures.includes(card)) sum += value([...player.creatures, card], player.pearls);
-      else if (player.bubbles > 0) sum += now;
-    } else if (card === PEARL) sum += value(player.creatures, player.pearls + 1);
-    else if (card === BUBBLE) sum += now * 1.12;
-    else if (card === OCTOPUS) sum += now * 1.1;
-    else if (card === CURRENT) sum += now;
-  }
-  return sum / pool.length;
+      if (!player.creatures.includes(card)) return haul({ ...player, creatures: [...player.creatures, card] });
+      return player.bubbles > 0 ? now : 0;
+    }
+    if (card === PEARL) return haul({ ...player, pearls: player.pearls + 1 });
+    if (card === BUBBLE) return now * 1.12;
+    if (card === OCTOPUS) return now + OCTOPUS_POINTS;
+    if (card === CURRENT) return now * (1 - danger) ** 2 * 1.25;
+    return now;
+  };
+  return pool.reduce((sum, card) => sum + outcome(card), 0) / pool.length;
 }
 
-/** Cuánto conviene arriesgar según el marcador de la última inmersión. */
+/** Cuánto conviene arriesgar según el marcador. */
 function raceFactor(state, player) {
-  const rivals = state.players.filter((other) => other !== player);
-  const target = Math.max(...rivals.map((rival) =>
-    rival.total + (rival.status === 'safe' ? rival.banked : 0)));
+  const target = Math.max(...state.players.filter((other) => other !== player).map((rival) => rival.total));
   const roundsLeft = state.rounds - state.round;
   const gap = target - (player.total + haul(player));
-  if (roundsLeft === 0 && gap >= 0) return 1.8;
-  if (gap > 45 * (roundsLeft + 1)) return 1.2;
+  const lastToDive = !state.players.some((other) => other.status === 'waiting');
+  if (roundsLeft === 0 && gap >= 0) return lastToDive ? 5 : 1.8;
+  if (gap > 40 * (roundsLeft + 1)) return 1.2;
   return 1;
 }
 
@@ -63,13 +61,13 @@ export function decide(state, player, rng) {
   if (player.next !== null) return danger > 0 ? 'up' : 'down';
   if (danger === 0) return 'down';
 
-  const last = divers(state).length === 1;
-  const chest = last ? 0 : CHEST_POINTS * 0.35 * level.race;
+  const bestSoFar = Math.max(0, ...state.players.map((other) => other.banked));
+  const chest = now <= bestSoFar && bestSoFar - now < 15 ? CHEST_POINTS * 0.4 * level.race : 0;
   const factor = 1 + (raceFactor(state, player) - 1) * level.race;
   const wobble = 1 + (rng() * 2 - 1) * level.noise;
   const dive = (expectedDive(state, player) * 1.04 + chest) * factor * wobble;
 
-  const worthPeeking = now >= 40 || state.round === state.rounds;
+  const worthPeeking = now >= 30 || state.round === state.rounds;
   if (level.sonar && player.sonar > 0 && worthPeeking && danger > 0.2) return 'sonar';
   return dive > now ? 'down' : 'up';
 }

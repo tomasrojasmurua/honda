@@ -1,11 +1,9 @@
 /**
- * Árbitro: lleva una partida en el tiempo. Mueve a la IA, vigila el reloj y resuelve
- * cada paso. Lo usa la partida local y, en línea, el teléfono del anfitrión.
+ * Árbitro: lleva una partida en el tiempo. Mueve a la IA, vigila el reloj y aplica
+ * cada decisión. Lo usa la partida local y, en línea, el teléfono del anfitrión.
  */
 import { decide } from '../core/bot.js';
-import {
-  choose, createGame, divers, findPlayer, isStepReady, resolveStep, startRound, useSonar,
-} from '../core/engine.js';
+import { choose, createGame, diver, startRound, useSonar } from '../core/engine.js';
 import { randomSeed, seededRng } from '../core/rng.js';
 import { animationTime } from '../core/timing.js';
 
@@ -33,7 +31,9 @@ export class Referee {
     this.limit = limit;
     this.onChange = onChange;
     this.pausedBy = null;
-    /** Quienes ya quieren seguir a la próxima inmersión. */
+    /** La IA de turno juega a toda velocidad. */
+    this.skipping = false;
+    /** Quienes ya quieren seguir a la próxima ronda. */
     this.ready = [];
     this.game = game ?? createGame({ seats, rounds }, rng);
   }
@@ -64,70 +64,63 @@ export class Referee {
   setAway(ids) {
     const before = this.#away;
     this.#away = new Set(ids);
-    for (const id of ids) if (!before.has(id)) this.#planBot(findPlayer(this.game, id), 1500);
-    if (this.game.phase === 'roundEnd') this.#maybeNextRound();
+    const { turn, phase } = this.game;
+    if (this.#away.has(turn) && !before.has(turn)) this.#planBot(1500);
+    if (phase === 'roundEnd') this.#maybeNextRound();
+  }
+
+  /** Acelera el turno actual si lo juega la IA. */
+  skip() {
+    const player = diver(this.game);
+    if (!player || this.#isHuman(player) || this.skipping) return;
+    this.skipping = true;
+    for (const task of this.#tasks) task.at = Math.min(task.at, this.#now + TICK);
+    this.onChange();
   }
 
   /** Aplica la acción de una persona. @returns {boolean} si tuvo efecto */
   act(id, action) {
     if (this.#stopped || (this.pausedBy && action.type !== 'resume')) return false;
+    if (action.type === 'pause') { this.pause(id); return true; }
+    if (action.type === 'resume') { this.resume(); return true; }
+    if (action.tick !== this.game.tick) return false; // llegó tarde, de un paso anterior
     switch (action.type) {
-      case 'pause': this.pause(id); return true;
-      case 'resume': this.resume(); return true;
-      case 'choose': return this.#choose(id, action);
-      case 'sonar': {
-        if (!this.#isCurrent(action) || !useSonar(this.game, id, this.rng)) return false;
+      case 'choose':
+        if (!choose(this.game, id, action.choice, this.rng)) return false;
+        this.#beginStep();
+        return true;
+      case 'sonar':
+        if (!useSonar(this.game, id, this.rng)) return false;
         this.onChange();
         return true;
-      }
-      case 'next': {
-        if (this.game.phase !== 'roundEnd' || !this.#isCurrent(action) || this.ready.includes(id)) return false;
+      case 'next':
+        if (this.game.phase !== 'roundEnd' || this.ready.includes(id)) return false;
         this.ready.push(id);
         if (!this.#maybeNextRound()) this.onChange();
         return true;
-      }
       default: return false;
     }
-  }
-
-  /** Una acción que llegó tarde (de un paso anterior) no cuenta. */
-  #isCurrent = (action) => action.tick === this.game.tick;
-
-  #choose(id, action) {
-    if (!this.#isCurrent(action) || findPlayer(this.game, id)?.choice) return false;
-    if (!choose(this.game, id, action.choice)) return false;
-    this.onChange();
-    if (isStepReady(this.game)) this.#after(200, () => this.#resolve());
-    return true;
-  }
-
-  #resolve() {
-    if (!isStepReady(this.game)) return;
-    resolveStep(this.game, this.rng);
-    this.#beginStep();
   }
 
   #beginStep() {
     const { game } = this;
     this.#tasks = [];
     this.ready = [];
-    const shown = animationTime(game.events);
+    const shown = animationTime(game, this.skipping);
+    if (game.events.some((event) => event.type === 'turn')) this.skipping = false;
     if (game.phase === 'choose') {
-      const watching = !divers(game).some((player) => this.#isHuman(player));
-      for (const player of divers(game)) {
-        if (!this.#isHuman(player)) this.#planBot(player, shown + (watching ? 100 : 200 + this.rng() * 600));
-      }
-      if (this.limit) this.#after(shown + this.limit * 1000 + GRACE, () => this.#timeUp());
+      if (!this.#isHuman(diver(game))) this.#planBot(shown + (this.skipping ? 0 : 500 + this.rng() * 900));
+      else if (this.limit) this.#after(shown + this.limit * 1000 + GRACE, () => this.#timeUp());
     } else if (game.phase === 'roundEnd' && this.limit) {
       this.#after(shown + ROUND_BREAK, () => this.#nextRound());
     }
     this.onChange();
   }
 
-  /** Se acabó el tiempo: quien no decidió sube y conserva lo suyo. */
+  /** Se acabó el tiempo: sube y conserva lo suyo; si aún no bajaba, baja. */
   #timeUp() {
-    for (const player of divers(this.game)) if (!player.choice) choose(this.game, player.id, 'up');
-    this.#resolve();
+    const { turn, tick } = this.game;
+    if (!this.act(turn, { type: 'choose', choice: 'up', tick })) this.act(turn, { type: 'choose', choice: 'down', tick });
   }
 
   #maybeNextRound() {
@@ -145,16 +138,15 @@ export class Referee {
 
   #isHuman = (player) => !player.bot && !this.#away.has(player.id);
 
-  #planBot(player, delay) {
-    if (!player) return;
+  #planBot(delay) {
     const { tick } = this.game;
     this.#after(delay, () => {
-      const current = this.game.tick === tick && this.game.phase === 'choose';
-      if (!current || player.status !== 'diving' || player.choice || this.#isHuman(player)) return;
+      const player = diver(this.game);
+      if (this.game.tick !== tick || !player || this.#isHuman(player)) return;
       const move = decide(this.game, player, this.rng);
       if (move === 'sonar') {
         this.act(player.id, { type: 'sonar', tick });
-        this.#planBot(player, 1100);
+        this.#planBot(this.skipping ? TICK : 1400);
       } else {
         this.act(player.id, { type: 'choose', choice: move, tick });
       }

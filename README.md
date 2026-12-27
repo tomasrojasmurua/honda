@@ -7,21 +7,23 @@ Juego de cartas pixel art para celular, de 2 a 6 jugadores. Baja, captura criatu
 
 ## Reglas
 
-1. Todos deciden a la vez: **bajar** (sacar una carta) o **subir** (guardar los puntos).
-2. Si sale una criatura que ya tienes, pierdes la captura de esa inmersión.
-3. Con 4 especies distintas tus puntos valen ×2; con 6, ×3; con 8 tocas fondo: ×4 y subes solo.
-4. El último en subir a salvo, si sube solo, gana el cofre (+10).
-5. Gana quien suma más al final de las inmersiones.
+1. Los buzos se sumergen de a uno; los demás miran. Cada ronda empieza otro jugador.
+2. En tu turno: **bajar** (sacar una carta) o **subir** (asegurar tus puntos).
+3. Si sale una criatura que ya tienes, pierdes todo lo de esa inmersión.
+4. Con 4 especies distintas tus puntos valen ×2; con 6, ×3; con 8 tocas fondo: ×4 y subes solo.
+5. La mejor inmersión de la ronda gana el cofre (+10).
+6. Gana quien suma más al final de las rondas.
 
 | Especial | Efecto |
 | --- | --- |
 | Perla | +5 puntos (también se multiplican) |
 | Burbuja | Perdona una repetida |
-| Corriente | El rival con más puntos en juego saca otra carta |
-| Pulpo | Roba la mejor criatura que te falte |
+| Corriente | Te arrastra: dos cartas seguidas |
+| Pulpo | Roba 10 puntos al líder; quedan en juego hasta que subas |
 | Sonar | Una vez por partida: mira tu próxima carta |
 
-El mazo tiene 5 copias de cada criatura (1–10), 5 perlas y 4 de cada otra especial. Se baraja en cada inmersión.
+Hay tantas copias como el número: doce 12, once 11… un solo 1. Además, 5 perlas y 4 de cada otra especial (95 cartas).
+Se baraja en cada ronda.
 
 ## Publicar en GitHub Pages
 

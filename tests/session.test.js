@@ -50,24 +50,39 @@ test('una partida solo de IA termina sola; la pausa la congela', (t) => {
   referee.stop();
 });
 
-test('si alguien no responde, el reloj lo hace subir; si se va, juega la IA', (t) => {
+test('si alguien no responde, el reloj baja una vez y luego lo hace subir; si se va, juega la IA', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const referee = new Referee({ seats, rounds: 3, limit: 10, onChange() {} });
   referee.start();
-  until(t.mock, () => referee.game.phase === 'roundEnd', 30_000);
-  assert.ok(referee.game.players.every((player) => player.status !== 'diving'));
+  until(t.mock, () => referee.game.turn === 'b', 60_000);
+  assert.ok(referee.game.players[0].dives >= 1);
+  until(t.mock, () => referee.game.phase === 'roundEnd', 60_000);
   referee.setAway(['a', 'b']);
   until(t.mock, () => referee.game.phase === 'gameEnd');
   referee.stop();
 });
 
-test('una decisión repetida o atrasada se ignora', (t) => {
+test('una decisión ajena, repetida o atrasada se ignora', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const referee = new Referee({ seats, rounds: 3, limit: 0, onChange() {} });
   referee.start();
   const { tick } = referee.game;
-  assert.ok(!referee.act('a', { type: 'choose', choice: 'down', tick: tick - 1 }));
-  assert.ok(referee.act('a', { type: 'choose', choice: 'down', tick }));
-  assert.ok(!referee.act('a', { type: 'choose', choice: 'up', tick }));
+  const dive = (id, at) => referee.act(id, { type: 'choose', choice: 'down', tick: at });
+  assert.ok(!dive('b', tick));
+  assert.ok(!dive('a', tick - 1));
+  assert.ok(dive('a', tick));
+  assert.ok(!dive('a', tick));
+  referee.stop();
+});
+
+test('saltar acelera solo el turno de la IA', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const referee = new Referee({ seats: [{ ...seats[0], bot: 'normal' }, seats[1]], rounds: 3, limit: 0, onChange() {} });
+  referee.start();
+  referee.skip();
+  until(t.mock, () => referee.game.turn === 'b', 12_000);
+  assert.equal(referee.skipping, false);
+  referee.skip();
+  assert.equal(referee.skipping, false);
   referee.stop();
 });

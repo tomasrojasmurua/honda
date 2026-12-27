@@ -66,3 +66,18 @@ export function pulse(element, className) {
   void element.offsetWidth;
   element.classList.add(className);
 }
+
+/** Cuenta de un número a otro, como una caja registradora. */
+export function rollNumber(element, to, ms, onstep) {
+  const from = Number(element.textContent) || 0;
+  const start = performance.now();
+  let last = from;
+  const step = (now) => {
+    if (!element.isConnected) return;
+    const t = Math.min(1, (now - start) / Math.max(1, ms));
+    const value = Math.round(from + (to - from) * (1 - (1 - t) ** 2));
+    if (value !== last) { element.textContent = last = value; onstep?.(); }
+    if (t < 1) requestAnimationFrame(step); else element.textContent = to;
+  };
+  requestAnimationFrame(step);
+}

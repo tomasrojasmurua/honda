@@ -16,12 +16,15 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / 'assets'
 FRAMES = 4
 CARD_W, CARD_H = 64, 88
 MINI_W, MINI_H = 28, 38
+DIVER = 114
+LOOT_W, LOOT_H = 33, 31
 GLYPHS = font.glyphs()
 
 # Ventana de cada carta: el agua se oscurece con el valor.
 WATERS = {'1': '#7fe3c8 #2fa9a8', '2': '#8fe0d0 #2b9cab', '3': '#74d3d6 #238bb0', '4': '#68c2de #1f78ad',
           '5': '#5aaedc #1f66a4', '6': '#5a93d4 #2a4d98', '7': '#4f78c0 #26397f', '8': '#4a5cae #222a68',
-          '9': '#40478f #1c1f54', '10': '#352a6c #0f0a2c', 'P': '#ffd3c0 #d8688c', 'B': '#c8fff0 #45bcd0',
+          '9': '#40478f #1c1f54', '10': '#352a6c #0f0a2c',
+          '11': '#5a3a90 #1a0c3a', '12': '#2a4a86 #0a1030', 'P': '#ffd3c0 #d8688c', 'B': '#c8fff0 #45bcd0',
           'K': '#9ac8ff #3050b8', 'O': '#ffd890 #d8703c'}
 FRAME = ramp('#5a3a3a #a8744a #e2b36c #f8e2ae #fffaea')
 SPECIAL_FRAME = ramp('#3a1440 #7a2a6a #c04a86 #f58aa0 #ffd6c8')
@@ -143,7 +146,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     icons = font.build(OUT / 'hondo.woff')
     names = {'1': 'Estrella', '2': 'Cangrejo', '3': 'Pez globo', '4': 'Caballito', '5': 'Tortuga', '6': 'Medusa', '7': 'Manta',
-             '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', 'P': 'Perla', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
+             '8': 'Morena', '9': 'Tiburón', '10': 'Pez farol', '11': 'Calamar', '12': 'Cachalote', 'P': 'Perla', 'B': 'Burbuja', 'K': 'Corriente', 'O': 'Pulpo'}
     save(sheet([card(k, n, f / FRAMES) for k, n in names.items() for f in range(FRAMES)], FRAMES), 'cards.png')
     save(sheet([mini(k) for k in names], len(names)), 'minis.png')
     save(back(), 'back.png')
@@ -151,10 +154,23 @@ def main():
     avatars, swimmers = [], []
     for i in range(len(divers.CREW)):
         a = Art(36, 36, 1, (2, 2)); divers.avatar(a, i); a.outline(); avatars.append(a.image())
-        for f in range(FRAMES):
-            a = Art(56, 62, 1, (3, 11)); divers.swimmer(a, i, f / FRAMES); a.outline(); swimmers.append(a.image())
+        for pose, frames in divers.POSES:
+            for f in range(frames):
+                a = Art(DIVER, DIVER, 1.5, (DIVER / 3 - divers.CENTER[0], DIVER / 3 - divers.CENTER[1]))
+                divers.swimmer(a, i, pose, f / frames); a.outline(); swimmers.append(a.image())
     save(sheet(avatars, len(avatars)), 'avatars.png')
-    save(sheet(swimmers, FRAMES), 'divers.png')
+    save(sheet(swimmers, sum(frames for _, frames in divers.POSES)), 'divers.png')
+
+    # Criaturas sueltas: el botín que nada alrededor del buzo.
+    loot = []
+    for key in names:
+        for f in range(FRAMES):
+            a = Art(LOOT_W, LOOT_H, 0.62, (2, 2)); creatures.ALL[key](a, f / FRAMES); a.outline(); loot.append(a.image())
+    save(sheet(loot, FRAMES), 'loot.png')
+    top, low = scenery.jaws()
+    save(top, 'jaw-top.png'); save(low, 'jaw-low.png')
+    for i, scale in enumerate((0.34, 0.56, 0.82)):
+        save(scenery.lurker(scale), f'lurker-{i}.png')
 
     save(scenery.logo(), 'logo.png')
     save(sheet([scenery.chest(False), scenery.chest(True)], 2), 'chest.png')
