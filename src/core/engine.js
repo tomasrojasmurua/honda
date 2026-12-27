@@ -25,8 +25,6 @@
  * @property {number} dives Cartas sacadas en esta inmersión.
  * @property {DiverStatus} status
  * @property {number} banked Puntos asegurados en esta inmersión.
- * @property {number} sonar Usos restantes en la partida.
- * @property {Card | null} next Carta revelada por el sonar.
  *
  * @typedef {object} GameState
  * @property {'choose' | 'roundEnd' | 'gameEnd'} phase
@@ -60,7 +58,7 @@ export const diver = (state) => findPlayer(state, state.turn);
 
 /** Bolsa vacía con la que se espera cada inmersión. */
 export const emptyBag = () => ({
-  creatures: [], pearls: 0, bubbles: 0, stolen: 0, dives: 0, status: 'waiting', banked: 0, next: null,
+  creatures: [], pearls: 0, bubbles: 0, stolen: 0, dives: 0, status: 'waiting', banked: 0,
 });
 
 /**
@@ -75,11 +73,11 @@ export function createGame({ seats, rounds }, rng) {
   const state = {
     phase: 'choose', tick: 0, round: 0, rounds, turn: null,
     players: seats.map(({ id, name, avatar, bot = null }) => ({
-      id, name, avatar, bot, total: 0, history: [], sonar: 1, ...emptyBag(),
+      id, name, avatar, bot, total: 0, history: [], ...emptyBag(),
     })),
-    deck: [], discard: [], events: [],
+    deck: shuffle(fullDeck(), rng), discard: [], events: [],
   };
-  startRound(state, rng);
+  startRound(state);
   return state;
 }
 
@@ -89,12 +87,12 @@ export function turnOrder(state) {
   return [...state.players.slice(first), ...state.players.slice(0, first)];
 }
 
-export function startRound(state, rng) {
+/** Las cartas usadas van al descarte: el mazo sigue bajando de una ronda a otra. */
+export function startRound(state) {
   state.round += 1;
   state.tick += 1;
   state.phase = 'choose';
-  state.deck = shuffle(fullDeck(), rng);
-  state.discard = [];
+  state.discard.push(...state.players.flatMap(heldCards));
   state.events = [];
   for (const player of state.players) Object.assign(player, emptyBag());
   nextTurn(state);
@@ -118,16 +116,6 @@ export function choose(state, id, choice, rng) {
   return true;
 }
 
-/** Revela la próxima carta del jugador y la reserva para él. */
-export function useSonar(state, id, rng) {
-  if (!canChoose(state, id, 'down')) return false;
-  const player = diver(state);
-  if (player.sonar < 1 || player.next !== null) return false;
-  player.sonar -= 1;
-  player.next = draw(state, rng);
-  return true;
-}
-
 function nextTurn(state) {
   const player = turnOrder(state).find((other) => other.status === 'waiting');
   state.turn = player?.id ?? null;
@@ -136,10 +124,12 @@ function nextTurn(state) {
   state.events.push({ type: 'turn', id: player.id });
 }
 
-function draw(state, rng) {
+/** Carta de arriba. Solo cuando no queda ninguna se vuelve a barajar el descarte. */
+function draw(state, player, rng) {
   if (state.deck.length === 0) {
     state.deck = shuffle(state.discard, rng);
     state.discard = [];
+    state.events.push({ type: 'shuffle', id: player.id, left: state.deck.length });
   }
   return state.deck.pop();
 }
@@ -147,11 +137,9 @@ function draw(state, rng) {
 /** Saca una carta, y las que la corriente obligue a sacar después. */
 function plunge(state, player, rng) {
   for (let left = 1; left > 0 && player.status === 'diving'; left--) {
-    const peeked = player.next !== null;
-    const card = player.next ?? draw(state, rng);
-    player.next = null;
+    const card = draw(state, player, rng);
     player.dives += 1;
-    state.events.push({ type: 'draw', id: player.id, card, depth: player.creatures.length, peeked });
+    state.events.push({ type: 'draw', id: player.id, card, depth: player.creatures.length, left: state.deck.length });
     if (isCreature(card)) meetCreature(state, player, card);
     else if (card === PEARL) player.pearls += 1;
     else if (card === BUBBLE) player.bubbles += 1;
@@ -193,10 +181,6 @@ function surface(state, player) {
   player.status = 'safe';
   player.banked = haul(player);
   player.total += player.banked;
-  if (player.next !== null) {
-    state.discard.push(player.next);
-    player.next = null;
-  }
   state.events.push({ type: 'safe', id: player.id, points: player.banked });
 }
 
@@ -240,14 +224,16 @@ export function ranking(state) {
   });
 }
 
+/** Cartas frente a un jugador. @param {Player} player @returns {Card[]} */
+const heldCards = (player) => [
+  ...player.creatures,
+  ...Array(player.pearls).fill(PEARL),
+  ...Array(player.bubbles).fill(BUBBLE),
+];
+
 /** Cartas que ya se ven en la mesa. @returns {Card[]} */
 function visibleCards(state) {
-  return state.players.flatMap((player) => [
-    ...player.creatures,
-    ...Array(player.pearls).fill(PEARL),
-    ...Array(player.bubbles).fill(BUBBLE),
-    ...(player.next === null ? [] : [player.next]),
-  ]).concat(state.discard);
+  return state.players.flatMap(heldCards).concat(state.discard);
 }
 
 /** Cartas que faltan por salir, deducidas solo de información pública. @returns {Card[]} */
@@ -259,12 +245,14 @@ export function unseenCards(state) {
 
 /** Probabilidad (0–1) de repetir en la próxima carta, sin contar burbujas. La usa la IA. */
 export function risk(state, player) {
-  if (player.next !== null) return player.creatures.includes(player.next) ? 1 : 0;
   const unseen = unseenCards(state);
   const pool = unseen.length ? unseen : state.discard;
   if (!pool.length) return 0;
   return pool.filter((card) => player.creatures.includes(card)).length / pool.length;
 }
+
+/** Cuántas cartas quedan en el mazo. También sirve con el estado público. */
+export const cardsLeft = (state) => unseenCards(state).length;
 
 /** Copia para enviar a los demás: sin el orden del mazo. */
 export const publicState = (state) => ({ ...state, deck: [] });

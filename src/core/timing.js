@@ -4,7 +4,7 @@
  */
 export const DRAW = Object.freeze({ rise: 420, feint: 340, flip: 220, show: 900, fly: 220 });
 export const DURATION = Object.freeze({
-  turn: 1500, tier: 1100, seabed: 1200, lost: 3000, saved: 1300, safe: 2100, current: 1000, octopus: 1100, chest: 1500,
+  turn: 1500, tier: 1100, seabed: 1200, lost: 3000, saved: 1300, safe: 2100, current: 1000, octopus: 1100, chest: 1500, shuffle: 1700,
 });
 export const SETTLE = 250;
 /** La IA juega más rápido, y mucho más si el jugador pide saltarla. */
@@ -16,8 +16,8 @@ export const suspense = (depth) => 280 + Math.min(depth, 7) * 120;
 /** Desde aquí la carta amaga antes de mostrarse. */
 export const hasFeint = (depth) => depth >= 3;
 
-export const drawTime = ({ depth, peeked }) => DRAW.rise + DRAW.show + DRAW.fly
-  + (peeked ? 0 : suspense(depth) + (hasFeint(depth) ? DRAW.feint : 0) + DRAW.flip);
+export const drawTime = ({ depth }) =>
+  DRAW.rise + suspense(depth) + (hasFeint(depth) ? DRAW.feint : 0) + DRAW.flip + DRAW.show + DRAW.fly;
 
 export const rateOf = (player, skipping = false) => (skipping ? SKIP_RATE : player?.bot ? BOT_RATE : 1);
 

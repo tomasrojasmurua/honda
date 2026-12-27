@@ -4,7 +4,7 @@ import { CARD_INFO, CHEST_POINTS } from '../core/cards.js';
 import { play, updateMusic } from '../audio/synth.js';
 import { save, store } from '../store.js';
 import { app } from './app.js';
-import { avatar, button, fill, h, icon, miniCard } from './dom.js';
+import { avatar, button, deckPile, fill, h, icon, miniCard } from './dom.js';
 
 const RULES = [
   { title: 'Baja', art: () => [miniCard(3), miniCard(7), miniCard(12)],
@@ -19,9 +19,9 @@ const RULES = [
   { title: 'Especiales', art: () => h('ul.specials', {}, ...['P', 'B', 'K', 'O'].map((card) =>
     h('li', {}, miniCard(card), h('span', {}, h('b', {}, CARD_INFO[card].name), CARD_INFO[card].text)))),
     text: '' },
-  { title: 'Dos secretos', art: () => h('ul.specials', {},
+  { title: 'Cofre y mazo', art: () => h('ul.specials', {},
     h('li', {}, h('div.chest.open'), h('span', {}, h('b', {}, `Cofre +${CHEST_POINTS}`), 'Para la mejor inmersión de la ronda')),
-    h('li', {}, h('div.badge', {}, icon('sonar')), h('span', {}, h('b', {}, 'Sonar'), 'Mira tu próxima carta. Una vez por partida'))),
+    h('li', {}, deckPile(60), h('span', {}, h('b', {}, 'Un solo mazo'), 'Las cartas que salen no vuelven hasta que se acaba'))),
     text: '' },
 ];
 

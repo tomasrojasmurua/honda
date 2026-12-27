@@ -42,25 +42,28 @@ export class Reveal {
    * @param {'good' | 'special' | 'saved' | 'bust'} draw.outcome
    * @param {number} draw.depth Especies que ya tenía: marca el suspenso.
    * @param {string} draw.label Lo que gana, en grande.
-   * @param {boolean} draw.peeked Ya la mostró el sonar.
+   * @param {{x: number, y: number}} draw.from Dónde está el mazo, en píxeles de arte.
    * @param {number} draw.rate
    * @param {() => {x: number, y: number}} draw.purse Hacia dónde vuelan las monedas.
    * @param {() => void} draw.onshow Momento exacto en que se ve la carta.
    */
-  async play({ card, outcome, depth, label, peeked, rate, purse, onshow }) {
+  async play({ card, outcome, depth, label, from, rate, purse, onshow }) {
     this.#rate = rate;
     const face = bigCard(card), cover = h('div.back');
-    this.spin = h('div.spin', {}, peeked ? face : cover);
+    this.spin = h('div.spin', {}, cover);
     this.shiver = h('div.shiver', {}, this.spin);
     this.lift = h('div.lift', {}, this.shiver);
     this.tag = h('b.gain', { hidden: true }, label);
     this.#host.replaceChildren(h('div.rays'), this.lift, this.tag);
     this.#host.dataset.tone = 'tense';
 
+    const center = app.locate(this.#host);
+    const start = `translate(${(from.x - center.x) * app.unit}px, ${(from.y - center.y) * app.unit}px)`;
     await this.#animate(this.lift, [
-      { transform: 'translateY(90%) scale(.2)', opacity: 0 }, { transform: 'translateY(-6%) scale(1.04)', opacity: 1, offset: 0.8 }, { transform: 'none' },
+      { transform: `${start} scale(.22)` }, { transform: `${start} translateY(-12%) scale(.26)`, offset: 0.2 },
+      { transform: 'translateY(-6%) scale(1.04)', offset: 0.85 }, { transform: 'none' },
     ], DRAW.rise);
-    if (!peeked) await this.#suspense(depth, cover, face);
+    await this.#suspense(depth, cover, face);
 
     onshow();
     if (outcome === 'bust') await this.#dread();

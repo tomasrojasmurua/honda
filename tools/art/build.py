@@ -9,6 +9,7 @@ from PIL import Image
 import creatures
 import divers
 import font
+import habitats
 import scenery
 from pixel import Art, BAYER, ramp, rgb
 
@@ -26,7 +27,12 @@ WATERS = {'1': '#7fe3c8 #2fa9a8', '2': '#8fe0d0 #2b9cab', '3': '#74d3d6 #238bb0'
           '9': '#40478f #1c1f54', '10': '#352a6c #0f0a2c',
           '11': '#5a3a90 #1a0c3a', '12': '#2a4a86 #0a1030', 'P': '#ffd3c0 #d8688c', 'B': '#c8fff0 #45bcd0',
           'K': '#9ac8ff #3050b8', 'O': '#ffd890 #d8703c'}
-FRAME = ramp('#5a3a3a #a8744a #e2b36c #f8e2ae #fffaea')
+PLATE = ramp('#5a3a3a #a8744a #e2b36c #f8e2ae #fffaea')
+# El marco mejora con el valor: bronce, plata y oro.
+BRONZE = ramp('#4a2420 #84462c #b8703c #dc9c5c #f8cf98')
+SILVER = ramp('#2c3654 #56668c #8a9cc0 #bccbe2 #f2f8ff')
+GOLDEN = ramp('#6a3410 #b0701c #e6a92c #ffd95a #fff8c4')
+FRAME = PLATE
 SPECIAL_FRAME = ramp('#3a1440 #7a2a6a #c04a86 #f58aa0 #ffd6c8')
 
 
@@ -57,38 +63,59 @@ def water(a, d, colors):
         a.flat(np.abs(a.X * 1.0 - x0 * a.w / 64 + (a.Y - a.h) * 0.35 + 18 * a.w / 64) - w * a.w / 64 / 2, '#ffffff', clip=d, opacity=0.16)
 
 
-def frame(a, special, r):
-    colors = SPECIAL_FRAME if special else FRAME
+def metal(key):
+    if not key.isdigit():
+        return SPECIAL_FRAME
+    return BRONZE if int(key) <= 4 else SILVER if int(key) <= 8 else GOLDEN
+
+
+def frame(a, colors, r):
     a.flat(a.box(0, 0, a.w, a.h, r), '#1a1230')
     a.solid(a.box(1, 1, a.w - 2, a.h - 2, r - 1), colors, 2.2, 0.3, bias=0.08)
 
 
+def corners(a, key, colors):
+    """Cantoneras remachadas; las cartas altas llevan una gema."""
+    gem = {'P': '#ffffff', 'B': '#7be3c2', 'K': '#86c9f2', 'O': '#ffb27d'}.get(key) or (
+        '#ff5a6a' if int(key) >= 9 else '#7be3c2' if int(key) >= 5 else '#ffd980')
+    for x, y in ((60, 4), (60, 84), (4, 84)):
+        a.solid(a.ellipse(x, y, 4.6, 4.6), colors, 3)
+        a.flat(a.ellipse(x, y, 2.5, 2.5), '#1a1230')
+        a.flat(a.ellipse(x, y, 1.9, 1.9), gem)
+        a.flat(a.box(x - 1.5, y - 1.5, 1, 1), '#ffffff')
+
+
 def card(key, name, t):
     special = not key.isdigit()
+    colors = metal(key)
     a = Art(CARD_W, CARD_H)
-    frame(a, special, 5)
+    frame(a, colors, 5)
     a.flat(a.box(4, 4, 56, 80, 3), '#1a1230')
     window = a.box(5, 5, 54, 62, 2)
-    water(a, window, WATERS[key])
-    ground = 62 + scenery.noise1(a.X, ord(key[0]), 3, 0.12) * 1.8 - a.Y
-    a.flat(ground, '#%02x%02x%02x' % tuple(int(v * 0.55) for v in rgb(WATERS[key].split()[1])), clip=window)
+    habitats.paint(a, key, window)
     for i in range(6):
         by = (58 - (i * 17 + t * 14) % 50)
         a.flat(a.ellipse(9 + (i * 23) % 47, by + 6, 0.8 + i % 2 * 0.6, 0.8 + i % 2 * 0.6), '#e8ffff', clip=window, opacity=0.6)
-    s = Art(CARD_W, CARD_H, 1, (8, 17 + np.sin(t * 2 * np.pi) * 0.8))
+    s = Art(CARD_W, CARD_H, 1.12, (32 / 1.12 - 24, (39 + np.sin(t * 2 * np.pi) * 0.9) / 1.12 - 22))
     creatures.ALL[key](s, t)
     s.outline()
     if key == '10':  # mira a la derecha para que el número no tape su farol
         s.alpha, s.color = s.alpha[:, ::-1], s.color[:, ::-1]
+    # Sombra que despega a la criatura del fondo.
+    shade = np.zeros_like(s.alpha)
+    shade[3:, 2:] = s.alpha[:-3, :-2] > 0.5
+    a._paint(shade * (window <= 0) * 0.34, np.broadcast_to(np.array([12.0, 6, 40]), a.color.shape))
     a._paint(s.alpha, s.color)
-    ribbon = '#7a2a6a' if special else '#2a2350'
-    a.flat(a.box(5, 68, 54, 15, 1), ribbon)
-    a.flat(a.box(5, 68, 54, 1), '#ffffff', opacity=0.25)
+    a.solid(a.box(5, 68, 54, 15, 1), ramp('#4a1440 #6a2460 #8a3476') if special else ramp('#1c1640 #2a2350 #3c3268'), 6, 0.3)
+    a.flat(a.box(5, 67, 54, 1), '#%02x%02x%02x' % tuple(int(v) for v in colors[3]))
+    text(a, name, 32 - width(name) // 2, 73, '#1a1230')
     text(a, name, 32 - width(name) // 2, 72, '#fff4d6')
+    corners(a, key, colors)
     if not special:
         n = width(key, 2)
-        a.flat(a.box(4, 4, n + 7, 20, 3), '#1a1230')
-        a.solid(a.box(4, 4, n + 6, 19, 3), FRAME, 2, 0.2, bias=0.12)
+        a.flat(a.box(3, 3, n + 9, 22, 4), '#1a1230')
+        a.solid(a.box(3, 3, n + 8, 21, 4), colors, 3, 0.2)
+        a.solid(a.box(5, 5, n + 4, 17, 2), PLATE[2:], 2, 0.2, bias=0.12)
         text(a, key, 7, 7, '#3a1c38', 2)
     return a.image()
 
@@ -96,7 +123,7 @@ def card(key, name, t):
 def mini(key):
     special = not key.isdigit()
     a = Art(MINI_W, MINI_H)
-    frame(a, special, 3)
+    frame(a, metal(key), 3)
     window = a.box(2, 2 if special else 12, 24, 34 if special else 24, 1)
     a.flat(window - 1, '#1a1230')
     water(a, window, WATERS[key])
@@ -112,7 +139,7 @@ def mini(key):
 
 def back():
     a = Art(CARD_W, CARD_H)
-    frame(a, False, 5)
+    frame(a, GOLDEN, 5)
     inner = a.box(4, 4, 56, 80, 3)
     a.flat(inner, '#1a1230')
     a.solid(a.box(5, 5, 54, 78, 2), ramp('#123a5c #17507a #1d6a94'), 14)
@@ -127,6 +154,31 @@ def back():
     for q in range(8):
         ang = q * np.pi / 4
         a.flat(a.ellipse(32 + np.cos(ang) * 17.6, 44 + np.sin(ang) * 17.6, 1.1, 1.1), '#fff5cf')
+    return a.image()
+
+
+def deck(level):
+    """Mazo visto en ángulo, de 0 (vacío) a 10 (completo)."""
+    a = Art(36, 54)
+    base = 14
+    if level == 0:
+        d = a.box(4, base, 28, 38, 3)
+        a.flat(d, '#0b0618', opacity=0.5)
+        a.flat(np.where((np.abs(d + .5) < .8) & ((a.X + a.Y) % 6 < 3), -1, 1), '#8a83b8')
+        return a.image()
+    a.flat(a.box(5, base + 2, 30, 38, 3), '#0b0618', opacity=0.45)
+    for i in range(level):
+        y = base - i * 1.3
+        a.flat(a.box(3, y, 29, 39, 3), '#1a1230')
+        a.flat(a.box(4, y + 1, 27, 37, 2), '#fff0c8' if i % 2 else '#c9a78c')
+    y = base - (level - 1) * 1.3
+    a.solid(a.box(4, y, 27, 37, 2), GOLDEN, 1.6, 0.3)
+    a.solid(a.box(6, y + 2, 23, 33, 1), ramp('#123a5c #17507a #1d6a94 #2a86ac'), 8)
+    a.solid(a.ellipse(17.5, y + 18.5, 8, 8), divers.BRASS, 3)
+    a.flat(a.ellipse(17.5, y + 18.5, 5.6, 5.6), '#0d2f52')
+    s = Art(36, 54, 0.22, (17.5 / 0.22 - 24, (y + 18.5) / 0.22 - 21))
+    creatures.octopus(s, 0.1)
+    a._paint((s.alpha > 0.5) * (a.ellipse(17.5, y + 18.5, 5.4, 5.4) <= 0), s.color)
     return a.image()
 
 
@@ -150,6 +202,7 @@ def main():
     save(sheet([card(k, n, f / FRAMES) for k, n in names.items() for f in range(FRAMES)], FRAMES), 'cards.png')
     save(sheet([mini(k) for k in names], len(names)), 'minis.png')
     save(back(), 'back.png')
+    save(sheet([deck(level) for level in range(11)], 11), 'deck.png')
 
     avatars, swimmers = [], []
     for i in range(len(divers.CREW)):

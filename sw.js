@@ -1,8 +1,8 @@
 /** Permite instalar el juego y jugar contra la IA sin conexión. Red primero; si falla, lo guardado. */
-const CACHE = 'hondo-3';
+const CACHE = 'hondo-4';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'assets/avatars.png', 'assets/back.png', 'assets/boat.png', 'assets/cards.png', 'assets/chest.png', 'assets/divers.png',
+  'assets/avatars.png', 'assets/back.png', 'assets/boat.png', 'assets/cards.png', 'assets/chest.png', 'assets/deck.png', 'assets/divers.png',
   'assets/hondo.woff', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/jaw-low.png', 'assets/jaw-top.png', 'assets/logo.png', 'assets/loot.png',
   'assets/lurker-0.png', 'assets/lurker-1.png', 'assets/lurker-2.png', 'assets/minis.png',
   'assets/sea-back.png', 'assets/sea-front.png',

@@ -141,7 +141,6 @@ h2 { text-align: center; text-shadow: 0 var(--p) var(--ink), 0 calc(2 * var(--p)
 .specials { display: flex; flex-direction: column; gap: calc(3 * var(--p)); text-align: left; width: 100%; }
 .specials li { display: flex; align-items: center; gap: calc(7 * var(--p)); }
 .specials b { display: block; color: var(--brass-hi); }
-.badge { width: calc(40 * var(--p)); height: calc(34 * var(--p)); display: grid; place-items: center; font-size: calc(20 * var(--p)); color: var(--sea-hi); }
 .dots { display: flex; justify-content: center; gap: calc(4 * var(--p)); }
 .dots i { width: calc(4 * var(--p)); height: calc(4 * var(--p)); background: #6a60a8; } .dots .on { background: var(--brass); }
 .crew { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(5 * var(--p)); }
@@ -188,6 +187,12 @@ h2 { text-align: center; text-shadow: 0 var(--p) var(--ink), 0 calc(2 * var(--p)
 .rail .reached::before { background: var(--brass); }
 .rail b { position: absolute; left: calc(12 * var(--p)); font-size: inherit; line-height: 1; color: var(--mist); text-shadow: 0 var(--p) var(--ink), var(--p) 0 var(--ink); }
 .rail .reached b { color: var(--brass-hi); }
+.pile { image-rendering: pixelated; flex: none; width: calc(36 * var(--p)); height: calc(54 * var(--p)); background: url(assets/deck.png) calc(-36 * var(--i) * var(--p)) 0 / calc(396 * var(--p)) auto no-repeat; }
+.deck { position: absolute; z-index: 2; right: 0; bottom: calc(4 * var(--p)); display: grid; justify-items: center; line-height: 1; }
+.deck b { margin-top: calc(-3 * var(--p)); padding: calc(2 * var(--p)) calc(4 * var(--p)); background: var(--ink); color: var(--brass-hi); }
+.deck[data-low=true] b { background: var(--coral-lo); color: var(--paper); }
+.riffle { animation: riffle .16s steps(3) 8; }
+@keyframes riffle { 25% { translate: calc(-2 * var(--p)) 0; } 75% { translate: calc(2 * var(--p)) calc(-2 * var(--p)); } }
 .banner { position: absolute; z-index: 4; left: 50%; top: calc(2 * var(--p)); translate: -50% 0; width: max-content; max-width: 100%; text-align: center; background: var(--panel); padding: calc(5 * var(--p)) calc(8 * var(--p)); }
 .banner[data-tone=good] { --hi: var(--sea-hi); --lo: var(--sea-lo); background: var(--sea); }
 .banner[data-tone=bad] { --hi: var(--coral-hi); --lo: var(--coral-lo); background: var(--coral); }
@@ -196,8 +201,6 @@ h2 { text-align: center; text-shadow: 0 var(--p) var(--ink), 0 calc(2 * var(--p)
 .show { --p: var(--big); position: absolute; z-index: 3; left: 50%; top: 50%; width: calc(64 * var(--p)); height: calc(88 * var(--p)); translate: -50% -50%; display: grid; place-items: center; pointer-events: none; }
 .show > * { grid-area: 1 / 1; }
 .spin { display: grid; } .spin > * { grid-area: 1 / 1; }
-.peeked { animation: pop .3s steps(6); }
-.peek { font-size: calc(10 * var(--p) * .5); align-self: end; margin-bottom: calc(-5 * var(--p)); background: var(--sea-lo); padding: calc(2 * var(--p)) calc(4 * var(--p)); box-shadow: 0 0 0 calc(var(--p) * .5) var(--ink); }
 .gain { z-index: 2; align-self: start; margin-top: calc(-13 * var(--p)); font-size: calc(20 * var(--p)); line-height: 1; color: var(--brass-hi); white-space: nowrap; text-shadow: 0 var(--p) var(--ink), 0 calc(-1 * var(--p)) var(--ink), var(--p) 0 var(--ink), calc(-1 * var(--p)) 0 var(--ink), 0 calc(2 * var(--p)) var(--coral-lo); animation: gain .32s steps(8); }
 [data-tone=special] .gain { font-size: calc(10 * var(--p)); margin-top: calc(-9 * var(--p)); color: #ffd6e8; } [data-tone=saved] .gain { color: #c8fff0; }
 @keyframes gain { from { scale: 0; translate: 0 calc(40 * var(--p)); } 60% { scale: 1.35; } }
@@ -248,7 +251,6 @@ h2 { text-align: center; text-shadow: 0 var(--p) var(--ink), 0 calc(2 * var(--p)
 .mine .question { color: var(--brass-hi); }
 .actions { display: flex; gap: calc(4 * var(--p)); height: calc(32 * var(--p)); }
 .actions .btn { flex: 1; gap: calc(5 * var(--p)); padding-inline: calc(2 * var(--p)); white-space: nowrap; }
-.actions .square { flex: none; width: calc(28 * var(--p)); color: var(--sea-hi); }
 .actions .btn span { text-align: left; }
 .mine .main:not(:disabled) { animation: beckon 1.4s steps(6) infinite; }
 @keyframes beckon { 50% { --bg: #ffcf5a; transform: translateY(calc(-1 * var(--p))); } }

@@ -109,7 +109,7 @@ const EFFECTS = {
   octopus: () => run([10, 6, 2, -2], 0.08, { time: 0.13, slide: 0.8, gain: 0.1 }),
   safe: () => run([12, 16, 19, 24], 0.07, { time: 0.14, gain: 0.1 }),
   chest: () => run([12, 19, 24, 28, 31, 36], 0.07, { time: 0.2, gain: 0.1 }),
-  sonar: () => { tone(note(26), { type: 'sine', time: 0.7, gain: 0.2 }); tone(note(26), { at: 0.35, type: 'sine', time: 0.6, gain: 0.07 }); },
+  shuffle: () => { for (let i = 0; i < 9; i++) hiss({ at: i * 0.1, time: 0.08, from: 2800 - i * 120, to: 1200, gain: 0.2 }); },
   dive: () => { hiss({ time: 0.8, from: 2400, to: 200, gain: 0.3 }); run([12, 7, 3], 0.1, { type: 'triangle', time: 0.2 }); },
   win: () => run([12, 16, 19, 24, 19, 24, 28, 31], 0.11, { time: 0.22, gain: 0.11 }),
   emote: () => run([19, 24], 0.06, { type: 'triangle', gain: 0.12 }),

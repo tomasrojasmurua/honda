@@ -1,5 +1,5 @@
 /** Utilidades mínimas de interfaz. Todo texto entra como texto, nunca como HTML. */
-import { CARD_INFO } from '../core/cards.js';
+import { CARD_INFO, fullDeck } from '../core/cards.js';
 import { play, unlock } from '../audio/synth.js';
 import { ICONS } from './icons.js';
 
@@ -41,11 +41,15 @@ export const iconButton = (name, label, onclick, props = {}) =>
 export const avatar = (index, className = '') =>
   h(`div.avatar${className && `.${className}`}`, { style: { '--i': index } });
 
+const DECK_SIZE = fullDeck().length;
 const ORDER = Object.keys(CARD_INFO);
 const cardStyle = (card) => ({ style: { '--i': ORDER.indexOf(String(card)) } });
 export const cardName = (card) => CARD_INFO[card].name;
 export const bigCard = (card) => h('div.card', { ...cardStyle(card), role: 'img', ariaLabel: cardName(card) });
 export const miniCard = (card) => h('div.mini', { ...cardStyle(card), role: 'img', ariaLabel: cardName(card) });
+
+/** El mazo: su grosor muestra cuántas cartas quedan. */
+export const deckPile = (left, full = DECK_SIZE) => h('div.pile', { style: { '--i': Math.ceil((left / full) * 10) } });
 
 /** Selector de una opción. options: [valor, etiqueta][] */
 export function segmented(label, options, value, onpick) {

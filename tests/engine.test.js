@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { decide } from '../src/core/bot.js';
 import { fullDeck, multiplier } from '../src/core/cards.js';
 import {
-  choose, createGame, diver, findPlayer, haul, publicState, ranking, restoreGame, risk, startRound, turnOrder, unseenCards, useSonar,
+  cardsLeft, choose, createGame, diver, findPlayer, haul, publicState, ranking, restoreGame, risk, startRound, turnOrder, unseenCards,
 } from '../src/core/engine.js';
 import { applyEvent, clearTable } from '../src/core/replay.js';
 import { seededRng } from '../src/core/rng.js';
@@ -46,7 +46,7 @@ test('cada ronda empieza otro jugador', () => {
   const state = table([1, 2, 3]);
   for (let i = 0; i < 3; i++) { down(state); up(state); }
   assert.equal(state.phase, 'roundEnd');
-  startRound(state, rng);
+  startRound(state);
   assert.deepEqual(turnOrder(state).map((player) => player.id), ['b', 'c', 'a']);
   assert.equal(state.turn, 'b');
 });
@@ -103,14 +103,37 @@ test('el cofre es de la mejor inmersión, salvo empate', () => {
   assert.ok(!types(tied).includes('chest'));
 });
 
-test('el sonar reserva la carta y se usa una vez', () => {
-  const state = table([5, 5, 1]);
+test('un solo mazo: baja de una ronda a otra y se baraja solo al agotarse', () => {
+  const state = table([9, 4, 2, 7, 1]);
+  for (let i = 0; i < 3; i++) { down(state); up(state); }
+  startRound(state);
+  assert.equal(state.deck.length, 2);
+  assert.deepEqual([...state.discard].sort(), [2, 4, 9]);
+  down(state); down(state);
+  assert.equal(state.deck.length, 0);
+  assert.ok(!types(state).includes('shuffle'));
   down(state);
-  assert.ok(useSonar(state, 'a', rng));
-  assert.ok(!useSonar(state, 'a', rng));
-  assert.equal(risk(state, get(state, 'a')), 1);
-  up(state);
-  assert.equal(get(state, 'a').banked, 5);
+  assert.deepEqual(state.events[0], { type: 'shuffle', id: 'b', left: 3 });
+  assert.equal(state.deck.length, 2, 'las cartas en mano no vuelven al mazo');
+});
+
+test('el azar es parejo: cada carta sale según sus copias, para cualquier asiento', () => {
+  const seen = { a: {}, b: {} };
+  const games = 30_000;
+  const random = seededRng(2026);
+  for (let i = 0; i < games; i++) {
+    const state = createGame({ seats: ids.map((id) => ({ id, name: id, avatar: 0 })), rounds: 3 }, random);
+    for (const id of ['a', 'b']) {
+      const [card] = (assert.ok(choose(state, id, 'down', random)), state.events.map((event) => event.card));
+      seen[id][card] = (seen[id][card] ?? 0) + 1;
+      if (state.turn === id) choose(state, id, 'up', random);
+    }
+  }
+  for (const id of ['a', 'b']) {
+    for (let value = 1; value <= 12; value++) {
+      assert.ok(Math.abs(seen[id][value] / games - value / 95) < 0.01, `${id} · ${value}`);
+    }
+  }
 });
 
 /** Juega una partida completa de IA. `each` recibe el estado tras cada decisión. */
@@ -122,12 +145,10 @@ function simulate(seed, each = () => {}) {
   each(state);
   for (let guard = 0; state.phase !== 'gameEnd'; guard++) {
     assert.ok(guard < 600, 'partida infinita');
-    if (state.phase === 'roundEnd') { startRound(state, random); each(state); continue; }
+    if (state.phase === 'roundEnd') { startRound(state); each(state); continue; }
     if (guard % 5 === 0) state = restoreGame(JSON.parse(JSON.stringify(publicState(state))), random);
     const player = diver(state);
-    let move = decide(state, player, random);
-    if (move === 'sonar') { assert.ok(useSonar(state, player.id, random)); move = decide(state, player, random); }
-    assert.ok(choose(state, player.id, move, random));
+    assert.ok(choose(state, player.id, decide(state, player, random), random));
     each(state);
   }
   return state;
@@ -138,6 +159,8 @@ test('1.000 partidas de IA: las cartas siempre cuadran y todas terminan', () => 
   for (let seed = 1; seed <= 1000; seed++) {
     const end = simulate(seed, (state) => {
       assert.equal(sorted(unseenCards(state)), sorted(state.deck));
+      const draws = state.events.filter((event) => event.type === 'draw');
+      if (draws.length) assert.equal(draws.at(-1).left, cardsLeft(state));
       for (const player of state.players) {
         assert.equal(new Set(player.creatures).size, player.creatures.length);
         assert.ok(player.total >= 0);

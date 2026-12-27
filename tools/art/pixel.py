@@ -9,6 +9,8 @@ from PIL import Image
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.47
 LIGHT = np.array([-0.5, -0.72, 0.5]) / np.linalg.norm([-0.5, -0.72, 0.5])
 
+BOUNCE = (120, 170, 235)
+
 
 def rgb(color):
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
@@ -105,7 +107,21 @@ class Art:
         lum = np.clip((nx * light[0] + ny * light[1] + nz * light[2]) * 0.62 + 0.36 + bias, 0, 0.999)
         n = len(colors)
         index = np.clip(np.floor(lum * n + self.bayer * dither), 0, n - 1).astype(int)
-        return self._paint(mask, colors[index], opacity)
+        paint = colors[index]
+        if volume >= 2 and n > 3:
+            # Luz de rebote: un filo frío en el borde opuesto al sol.
+            bounce = (edge > 0.72) & (nx * 0.55 + ny * 0.83 > 0.5)
+            paint = np.where(bounce[..., None], paint * 0.62 + np.array(BOUNCE) * 0.38, paint)
+            self._contact(mask)
+        return self._paint(mask, paint, opacity)
+
+    def _contact(self, mask):
+        """Sombra de contacto: la forma nueva oscurece lo que tapa, abajo a la derecha."""
+        near = np.zeros_like(mask)
+        near[1:, 1:] |= mask[:-1, :-1]
+        near[1:, :] |= mask[:-1, :]
+        near &= ~mask & (self.alpha > 0.5)
+        self.color[near] = self.color[near] * 0.62 + np.array([14, 8, 40]) * 0.38
 
     def flat(self, d, color, clip=None, opacity=1.0):
         mask = d <= 0 if clip is None else (d <= 0) & (clip <= 0)

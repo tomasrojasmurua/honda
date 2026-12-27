@@ -20,7 +20,6 @@ export function applyEvent(state, event) {
       player.status = 'diving';
       break;
     case 'draw':
-      player.next = null;
       player.dives += 1;
       if (event.card === PEARL) player.pearls += 1;
       else if (event.card === BUBBLE) player.bubbles += 1;
@@ -36,7 +35,6 @@ export function applyEvent(state, event) {
       player.status = 'safe';
       player.banked = haul(player);
       player.total += player.banked;
-      player.next = null;
       break;
     case 'chest':
       player.banked += event.points;
@@ -56,6 +54,7 @@ export function describe(state, event, meId, nameOf) {
     case 'safe': return mine ? '¡A salvo!' : `${who} se salva`;
     case 'seabed': return '¡Tocó fondo!';
     case 'chest': return mine ? '¡Mejor inmersión: el cofre es tuyo!' : `Cofre para ${who}`;
+    case 'shuffle': return 'Mazo agotado: ¡a barajar!';
     case 'current': return `¡Corriente! ${CURRENT_CARDS} cartas seguidas`;
     case 'octopus': {
       if (!event.target) return 'El pulpo no halló nada';

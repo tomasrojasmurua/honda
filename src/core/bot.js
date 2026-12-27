@@ -6,13 +6,13 @@ import { BUBBLE, CHEST_POINTS, CURRENT, OCTOPUS, OCTOPUS_POINTS, PEARL, isCreatu
 import { haul, risk, unseenCards } from './engine.js';
 
 /**
- * noise: error al valorar. sonar: si sabe usarlo.
+ * noise: error al valorar.
  * race: cuánto se adapta al marcador y al cofre.
  */
 export const LEVELS = Object.freeze({
-  facil: { name: 'Fácil', noise: 0.5, sonar: false, race: 0 },
-  normal: { name: 'Normal', noise: 0.18, sonar: true, race: 0.5 },
-  dificil: { name: 'Difícil', noise: 0, sonar: true, race: 1 },
+  facil: { name: 'Fácil', noise: 0.5, race: 0 },
+  normal: { name: 'Normal', noise: 0.18, race: 0.5 },
+  dificil: { name: 'Difícil', noise: 0, race: 1 },
 });
 
 /** Valor esperado de bajar una vez y poder subir después. */
@@ -50,7 +50,7 @@ function raceFactor(state, player) {
  * @param {import('./engine.js').GameState} state
  * @param {import('./engine.js').Player} player
  * @param {import('./rng.js').Rng} rng
- * @returns {'down' | 'up' | 'sonar'}
+ * @returns {'down' | 'up'}
  */
 export function decide(state, player, rng) {
   const level = LEVELS[player.bot] ?? LEVELS.normal;
@@ -58,7 +58,6 @@ export function decide(state, player, rng) {
   if (now === 0) return 'down';
 
   const danger = player.bubbles > 0 ? 0 : risk(state, player);
-  if (player.next !== null) return danger > 0 ? 'up' : 'down';
   if (danger === 0) return 'down';
 
   const bestSoFar = Math.max(0, ...state.players.map((other) => other.banked));
@@ -66,8 +65,5 @@ export function decide(state, player, rng) {
   const factor = 1 + (raceFactor(state, player) - 1) * level.race;
   const wobble = 1 + (rng() * 2 - 1) * level.noise;
   const dive = (expectedDive(state, player) * 1.04 + chest) * factor * wobble;
-
-  const worthPeeking = now >= 30 || state.round === state.rounds;
-  if (level.sonar && player.sonar > 0 && worthPeeking && danger > 0.2) return 'sonar';
   return dive > now ? 'down' : 'up';
 }

@@ -20,10 +20,9 @@ Juego de cartas pixel art para celular, de 2 a 6 jugadores. Baja, captura criatu
 | Burbuja | Perdona una repetida |
 | Corriente | Te arrastra: dos cartas seguidas |
 | Pulpo | Roba 10 puntos al líder; quedan en juego hasta que subas |
-| Sonar | Una vez por partida: mira tu próxima carta |
 
 Hay tantas copias como el número: doce 12, once 11… un solo 1. Además, 5 perlas y 4 de cada otra especial (95 cartas).
-Se baraja en cada ronda.
+Es un solo mazo para toda la partida: solo se baraja de nuevo cuando se acaba.
 
 ## Publicar en GitHub Pages
 

@@ -3,7 +3,7 @@
  * cada decisión. Lo usa la partida local y, en línea, el teléfono del anfitrión.
  */
 import { decide } from '../core/bot.js';
-import { choose, createGame, diver, startRound, useSonar } from '../core/engine.js';
+import { choose, createGame, diver, startRound } from '../core/engine.js';
 import { randomSeed, seededRng } from '../core/rng.js';
 import { animationTime } from '../core/timing.js';
 
@@ -89,10 +89,6 @@ export class Referee {
         if (!choose(this.game, id, action.choice, this.rng)) return false;
         this.#beginStep();
         return true;
-      case 'sonar':
-        if (!useSonar(this.game, id, this.rng)) return false;
-        this.onChange();
-        return true;
       case 'next':
         if (this.game.phase !== 'roundEnd' || this.ready.includes(id)) return false;
         this.ready.push(id);
@@ -132,7 +128,7 @@ export class Referee {
 
   #nextRound() {
     if (this.game.phase !== 'roundEnd') return;
-    startRound(this.game, this.rng);
+    startRound(this.game);
     this.#beginStep();
   }
 
@@ -143,13 +139,7 @@ export class Referee {
     this.#after(delay, () => {
       const player = diver(this.game);
       if (this.game.tick !== tick || !player || this.#isHuman(player)) return;
-      const move = decide(this.game, player, this.rng);
-      if (move === 'sonar') {
-        this.act(player.id, { type: 'sonar', tick });
-        this.#planBot(this.skipping ? TICK : 1400);
-      } else {
-        this.act(player.id, { type: 'choose', choice: move, tick });
-      }
+      this.act(player.id, { type: 'choose', choice: decide(this.game, player, this.rng), tick });
     });
   }
 

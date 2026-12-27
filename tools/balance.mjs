@@ -1,5 +1,5 @@
 /** Simula partidas de IA para vigilar el balance: `npm run balance`. */
-import { choose, createGame, diver, ranking, startRound, useSonar } from '../src/core/engine.js';
+import { choose, createGame, diver, ranking, startRound } from '../src/core/engine.js';
 import { decide } from '../src/core/bot.js';
 import { seededRng } from '../src/core/rng.js';
 
@@ -11,11 +11,9 @@ function play(levels, seed) {
   const state = createGame({ seats, rounds: 5 }, rng);
   const count = { draw: 0, lost: 0, seabed: 0, tier: 0 };
   while (state.phase !== 'gameEnd') {
-    if (state.phase === 'roundEnd') { startRound(state, rng); continue; }
+    if (state.phase === 'roundEnd') { startRound(state); continue; }
     const player = diver(state);
-    let move = decide(state, player, rng);
-    if (move === 'sonar') { useSonar(state, player.id, rng); move = decide(state, player, rng); }
-    choose(state, player.id, move, rng);
+    choose(state, player.id, decide(state, player, rng), rng);
     for (const event of state.events) if (event.type in count) count[event.type] += 1;
   }
   return { state, count };
