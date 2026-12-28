@@ -70,3 +70,6 @@ Al publicar un cambio, sube `VERSION` en `src/config.js` y `CACHE` en `sw.js`: a
 
 `muestra/` compara el dibujo actual con dos alternativas. Su arte se genera con `python3 tools/art/sample.py <fuente.ttf>`
 (requiere además opencv). No forma parte del juego.
+
+`muestra/3d/` es la versión en Three.js (incluida en `vendor/`, licencia MIT). Las esculturas salen de fórmulas:
+`python3 tools/art/models.py && node tools/art/simplify.mjs <repositorio three.js>`.

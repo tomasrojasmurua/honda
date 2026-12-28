@@ -7,7 +7,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT ?? 8080);
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp',
-  '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.woff': 'font/woff', '.bin': 'application/octet-stream', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
 
 createServer(async (request, response) => {
@@ -15,8 +15,9 @@ createServer(async (request, response) => {
   try {
     const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
     if (!file.startsWith(ROOT)) throw new Error('fuera de la carpeta');
+    const body = await readFile(file);
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain', 'cache-control': 'no-store' });
-    response.end(await readFile(file));
+    response.end(body);
   } catch {
     response.writeHead(404).end('No encontrado');
   }
