@@ -24,7 +24,7 @@ jobs:
       - run: npm test
       - run: |
           mkdir _site
-          cp -r index.html styles.css sw.js manifest.webmanifest assets src _site/
+          cp -r index.html styles.css sw.js manifest.webmanifest assets src muestra _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deploy

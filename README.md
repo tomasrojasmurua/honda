@@ -65,3 +65,8 @@ GitHub Pages solo sirve archivos, así que los teléfonos se hablan a través de
 - Los relevos públicos son gratuitos y sin garantía. Para mucho tráfico, usa uno propio cambiando `src/config.js`.
 
 Al publicar un cambio, sube `VERSION` en `src/config.js` y `CACHE` en `sw.js`: así una sala nunca mezcla versiones.
+
+## Muestra de estilos
+
+`muestra/` compara el dibujo actual con dos alternativas. Su arte se genera con `python3 tools/art/sample.py <fuente.ttf>`
+(requiere además opencv). No forma parte del juego.
